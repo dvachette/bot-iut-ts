@@ -2,17 +2,13 @@ import {
     SlashCommandBuilder,
     ChatInputCommandInteraction,
     type CacheType,
+    MessageFlags,
 } from "discord.js";
 import YAML from "yaml";
 import { logger } from "../logger";
 import { getGuildDataPath } from "../util/guildData";
-import fs from "fs";
 import { validateEdtConfig, type EdtConfig } from "#/edtConfig";
-interface EdtGroupEntry {
-    readonly role: string;
-    readonly channel: string;
-    readonly edturl: string;
-}
+import { writeAtomic } from "../util/files";
 
 
 export const data = new SlashCommandBuilder()
@@ -31,7 +27,7 @@ export const data = new SlashCommandBuilder()
 export async function execute(interaction: ChatInputCommandInteraction<CacheType>) {
     const subcommand = interaction.options.getSubcommand(true);
     if (subcommand !== "upload") {
-        await interaction.reply({ content: "Sous-commande inconnue.", ephemeral: true });
+        await interaction.reply({ content: "Sous-commande inconnue.", flags: MessageFlags.Ephemeral });
         return;
     }
 
@@ -85,8 +81,7 @@ export async function execute(interaction: ChatInputCommandInteraction<CacheType
     const destPath = getGuildDataPath(guildId, "timetables");
 
     try {
-        fs.mkdirSync(destPath.substring(0, destPath.lastIndexOf("/")), { recursive: true });
-        fs.writeFileSync(destPath, rawContent, "utf-8");
+        writeAtomic(destPath, rawContent);
     } catch (error) {
         logger.error(`Failed to write edt.yaml for guild ${guildId}: ${error}`);
         await interaction.editReply("❌ Échec de l'écriture du fichier de configuration.");

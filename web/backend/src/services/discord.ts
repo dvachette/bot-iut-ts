@@ -11,15 +11,9 @@ import { config } from "@/config";
 
 const rest: REST = new REST({ version: "10" }).setToken(config.DISCORD_TOKEN);
 
-export interface ChannelOption {
-    readonly id: string;
-    readonly label: string;
-}
+import type { ChannelOption, RoleOption } from "#/apiTypes";
 
-export interface RoleOption {
-    readonly id: string;
-    readonly name: string;
-}
+export type { ChannelOption, RoleOption };
 
 export async function fetchChannelOptions(guildId: string): Promise<ChannelOption[]> {
     const channels = (await rest.get(Routes.guildChannels(guildId))) as RESTGetAPIGuildChannelsResult;

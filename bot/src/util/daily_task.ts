@@ -1,19 +1,18 @@
 import { EmbedBuilder } from "discord.js";
 import { send, sendEmbed } from "./send";
 import { getEdtGroups } from "./getGroups";
-import { getRangeStart, getRangeEnd, type TimetableRange } from "./dateSet";
+import { rangeBounds, type TimetableRange } from "./dateSet";
 import { fetchCourseEvents, toParisIsoDate } from "./timetable";
 import { buildEmbeds, eventToLine, formatDayLabel, splitLinesIntoFields, type EmbedField } from "./embeds";
 import type { CourseEvent } from "#/courseEvent";
 import { logger } from "../logger";
 
-export async function sendTimetables(range: TimetableRange, reference: Date, guildId: string): Promise<void> {
-    const isoDate = reference.toISOString().slice(0, 10);
-    logger.info(`Sending timetables for guild=${guildId}, range=${range}, reference=${isoDate}`);
+// isoDate: a day (YYYY-MM-DD, Paris time) of the day or week to send.
+export async function sendTimetables(range: TimetableRange, isoDate: string, guildId: string): Promise<void> {
+    logger.info(`Sending timetables for guild=${guildId}, range=${range}, date=${isoDate}`);
 
-    const startIsoDate = getRangeStart(range, reference).toISOString().slice(0, 10);
-    const endIsoDate = getRangeEnd(range, reference).toISOString().slice(0, 10);
-    const rangeLabel = range === "day" ? `le ${isoDate}` : `la semaine du ${isoDate}`;
+    const { from: startIsoDate, to: endIsoDate } = rangeBounds(range, isoDate);
+    const rangeLabel = range === "day" ? `le ${isoDate}` : `la semaine du ${startIsoDate}`;
     const groups = getEdtGroups(guildId);
 
     for (const group in groups) {
@@ -42,7 +41,7 @@ export async function sendTimetables(range: TimetableRange, reference: Date, gui
         }
     }
 
-    logger.info(`Timetables sent for guild=${guildId}, range=${range}, reference=${isoDate}`);
+    logger.info(`Timetables sent for guild=${guildId}, range=${range}, date=${isoDate}`);
 }
 
 export function buildTimetableEmbeds(events: readonly CourseEvent[], title: string): EmbedBuilder[] {

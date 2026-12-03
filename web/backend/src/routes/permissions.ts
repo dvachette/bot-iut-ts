@@ -1,5 +1,6 @@
 // web/backend/src/routes/permissions.ts
 import { Router } from "express";
+import { sendRouteError } from "@/services/routeError";
 import { getGuildDataPath } from "#/guildData";
 import { fetchRoleOptions } from "@/services/discord";
 import { fetchCommandNames } from "@/services/botCommands";
@@ -15,7 +16,7 @@ permissionsRouter.get("/", async (_req, res) => {
         const permissions: PermissionMap = readJsonFile<PermissionMap>(getGuildDataPath(guildId, "permissions"), {});
         res.json({ permissions, commands, roles });
     } catch (error) {
-        res.status(502).json({ error: `Upstream error: ${String(error)}` });
+        sendRouteError(res, error);
     }
 });
 
@@ -35,6 +36,6 @@ permissionsRouter.put("/", async (req, res) => {
         writeAtomic(getGuildDataPath(guildId, "permissions"), JSON.stringify(req.body, null, 4));
         res.sendStatus(204);
     } catch (error) {
-        res.status(502).json({ error: `Upstream error: ${String(error)}` });
+        sendRouteError(res, error);
     }
 });

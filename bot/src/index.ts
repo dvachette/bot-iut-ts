@@ -1,44 +1,41 @@
 
 import { logger } from "./logger";
-import { Client, GatewayIntentBits, MessageFlags, type Interaction } from "discord.js";
+import { MessageFlags, type Interaction } from "discord.js";
+import { client } from "./client";
 import { config } from "./config";
 import { commands } from "./commands";
-import { deployCommands } from "./deploy-commands";
+import { deployCommands, removeGlobalCommands } from "./deploy-commands";
 import cron from "node-cron"
 import { canRunCommand } from "./util/perm";
 import { sendTimetables } from "./util/daily_task";
+import { nextMondayInParis, tomorrowInParis } from "./util/dateSet";
 import { watchAllGuilds } from "./util/changeWatcher";
-import { handleGroupSelect } from "./util/groupSelect";
+import { handleGroupSelect, isGroupSelectMenu } from "./util/groupSelect";
 import { generateDefaultGuildData } from "./util/guildData";
 import { startInternalServer } from "./internalServer";
 
-const client = new Client({
-    intents: [
-        GatewayIntentBits.Guilds,
-        GatewayIntentBits.DirectMessages,
-        GatewayIntentBits.GuildMembers,
-        GatewayIntentBits.GuildMessages,
-    ]
-});
-
 client.once("ready", async () => {
-    const guildIds = client.guilds.cache.map(guild => guild.id);
-    for (const guildId of guildIds) {
+    await removeGlobalCommands();
+    for (const guildId of client.guilds.cache.keys()) {
+        generateDefaultGuildData(guildId);
         try {
             await deployCommands({ guildId });
-            generateDefaultGuildData(guildId)
             logger.info(`Deployed commands to guild: ${guildId}`);
         } catch (error) {
-            logger.error(`Error deploying commands to guild ${guildId}:`, error);
+            logger.error(`Error deploying commands to guild ${guildId}: ${error}`);
         }
     }
     logger.info("Discord bot is ready! 🤖");
 });
 
 client.on("guildCreate", async (guild) => {
-    await deployCommands({ guildId: guild.id });
-    generateDefaultGuildData(guild.id)
-    logger.info(`Deployed commands to guild: ${guild.name}`);
+    generateDefaultGuildData(guild.id);
+    try {
+        await deployCommands({ guildId: guild.id });
+        logger.info(`Deployed commands to guild: ${guild.name}`);
+    } catch (error) {
+        logger.error(`Error deploying commands to guild ${guild.id}: ${error}`);
+    }
 });
 
 async function handleInteraction(interaction: Interaction): Promise<void> {
@@ -50,7 +47,7 @@ async function handleInteraction(interaction: Interaction): Promise<void> {
         return;
     }
 
-    if (interaction.isStringSelectMenu() && interaction.customId === "groupSelectMenu") {
+    if (interaction.isStringSelectMenu() && isGroupSelectMenu(interaction.customId)) {
         await handleGroupSelect(interaction);
         return;
     }
@@ -125,11 +122,12 @@ process.on("uncaughtException", (error) => {
 client.login(config.DISCORD_TOKEN);
 startInternalServer();
 // index.ts — cron blocks
-cron.schedule('00 18 * * 0-4', async () => {
-    const today = new Date();
-    const tomorrow = new Date(today);
-    tomorrow.setDate(today.getDate() + 1);
+// Crons run in Paris time, whatever the timezone of the host.
+const CRON_OPTIONS = { timezone: "Europe/Paris" } as const;
 
+// Sunday to Thursday at 18:00: tomorrow's timetable.
+cron.schedule("0 18 * * 0-4", async () => {
+    const tomorrow = tomorrowInParis();
     for (const guild of client.guilds.cache.values()) {
         try {
             await sendTimetables("day", tomorrow, guild.id);
@@ -137,27 +135,25 @@ cron.schedule('00 18 * * 0-4', async () => {
             logger.error(`Failed to send daily timetable for guild ${guild.id}: ${error}`);
         }
     }
-});
+}, CRON_OPTIONS);
 
-cron.schedule('50 17 * * 0', async () => {
-    const nextMonday = new Date();
-    nextMonday.setDate(nextMonday.getDate() + 1);
-
+// Sunday at 17:50: next week's timetable.
+cron.schedule("50 17 * * 0", async () => {
+    const monday = nextMondayInParis();
     for (const guild of client.guilds.cache.values()) {
         try {
-            await sendTimetables("week", nextMonday, guild.id);
+            await sendTimetables("week", monday, guild.id);
         } catch (error) {
             logger.error(`Failed to send weekly timetable for guild ${guild.id}: ${error}`);
         }
     }
-});
+}, CRON_OPTIONS);
 
 if (cron.validate(config.WATCH_CRON)) {
     cron.schedule(config.WATCH_CRON, async () => {
         await watchAllGuilds(client.guilds.cache.map((guild) => guild.id));
-    }, { timezone: "Europe/Paris" });
+    }, CRON_OPTIONS);
 } else {
     logger.error(`Invalid WATCH_CRON expression "${config.WATCH_CRON}", timetable change detection disabled.`);
 }
 
-export { client };

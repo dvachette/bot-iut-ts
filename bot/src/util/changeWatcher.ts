@@ -1,5 +1,4 @@
 import fs from "fs";
-import path from "path";
 import { EmbedBuilder } from "discord.js";
 import type { CourseEvent } from "#/courseEvent";
 import { getGuildConfig } from "#/guildData";
@@ -8,6 +7,7 @@ import { addDays, buildEdtUrl, fetchCourseEvents, toParisIsoDate } from "./timet
 import { countEventsInRange, deserializeSnapshot, diffSnapshots, serializeSnapshot, type EventChange, type TimetableSnapshot } from "./eventDiff";
 import { buildEmbeds, splitLinesIntoFields, toUnixSeconds, type EmbedField } from "./embeds";
 import { sendMessage } from "./send";
+import { writeAtomic } from "./files";
 import { logger } from "../logger";
 
 // An empty calendar replacing a non-empty one is accepted only after this many consecutive polls:
@@ -42,11 +42,7 @@ function readSnapshot(guildId: string, group: string): StoredSnapshot | null {
 }
 
 function writeSnapshot(guildId: string, group: string, snapshot: StoredSnapshot): void {
-    const filePath = snapshotPath(guildId, group);
-    fs.mkdirSync(path.dirname(filePath), { recursive: true });
-    const tmpPath = `${filePath}.tmp`;
-    fs.writeFileSync(tmpPath, serializeSnapshot(snapshot), "utf-8");
-    fs.renameSync(tmpPath, filePath);
+    writeAtomic(snapshotPath(guildId, group), serializeSnapshot(snapshot));
 }
 
 function removeStaleSnapshots(guildId: string, groups: ReadonlySet<string>): void {
@@ -165,7 +161,7 @@ export async function watchGuild(guildId: string, fetchEvents: EventsFetcher, no
     if (!settings.watchChanges) {
         return;
     }
-    const groups = getEdtGroups(guildId) ?? {};
+    const groups = getEdtGroups(guildId);
     const from = toParisIsoDate(now);
     const window = { from, to: addDays(from, settings.watchHorizonDays - 1) };
 

@@ -1,5 +1,6 @@
 // web/backend/src/routes/settings.ts
 import { Router } from "express";
+import { sendRouteError } from "@/services/routeError";
 import { DEFAULT_GUILD_SETTINGS, getGuildDataPath } from "#/guildData";
 import { fetchRoleOptions } from "@/services/discord";
 import { readJsonFile, writeAtomic } from "@/services/guildFiles";
@@ -15,7 +16,7 @@ settingsRouter.get("/", async (_req, res) => {
         const settings: GuildSettings = { ...DEFAULT_GUILD_SETTINGS, ...stored };
         res.json({ settings, roles });
     } catch (error) {
-        res.status(502).json({ error: `Discord API error: ${String(error)}` });
+        sendRouteError(res, error);
     }
 });
 
@@ -33,6 +34,6 @@ settingsRouter.put("/", async (req, res) => {
         writeAtomic(filePath, JSON.stringify({ ...DEFAULT_GUILD_SETTINGS, ...current, ...(req.body as Partial<GuildSettings>) }, null, 4));
         res.sendStatus(204);
     } catch (error) {
-        res.status(502).json({ error: `Discord API error: ${String(error)}` });
+        sendRouteError(res, error);
     }
 });

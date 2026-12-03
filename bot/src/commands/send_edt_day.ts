@@ -1,6 +1,7 @@
 import { ChatInputCommandInteraction, SlashCommandBuilder, type CacheType } from "discord.js";
 import { sendTimetables } from "../util/daily_task";
-import { parseIsoDate } from "../util/dateSet";
+import { logger } from "../logger";
+import { parseIsoDate, tomorrowInParis } from "../util/dateSet";
 
 export const data = new SlashCommandBuilder()
     .setName("send_edt_day")
@@ -21,7 +22,7 @@ export async function execute(interaction: ChatInputCommandInteraction<CacheType
         return;
     }
     const dateOption = interaction.options.getString("date");
-    let reference: Date;
+    let reference: string;
 
     if (dateOption !== null) {
         const parsed = parseIsoDate(dateOption);
@@ -31,14 +32,13 @@ export async function execute(interaction: ChatInputCommandInteraction<CacheType
         }
         reference = parsed;
     } else {
-        reference = new Date();
-        reference.setDate(reference.getDate() + 1);
+        reference = tomorrowInParis();
     }
     try {
         await sendTimetables("day", reference, guildId);
         await interaction.editReply("✅ Terminé.");
     } catch (err) {
         await interaction.editReply("❌ Erreur.");
-        console.error(err);
+        logger.error(`Failed to send timetables for guild ${guildId}: ${err}`);
     }
 }

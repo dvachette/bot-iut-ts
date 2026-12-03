@@ -20,6 +20,8 @@ RUN npm ci --omit=dev
 
 COPY --from=build /repo/bot/dist ./dist
 
-RUN mkdir -p src/calendars/nextweek src/calendars/tomorrow
+# Run unprivileged: only the data directory (mounted volume) must be writable.
+RUN mkdir -p var && chown node:node var
+USER node
 
 CMD ["node", "dist/index.js"]

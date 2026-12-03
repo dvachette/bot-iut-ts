@@ -1,8 +1,14 @@
 import { StringSelectMenuInteraction, GuildMember, MessageFlags, InteractionReplyOptions } from "discord.js";
 import { getRoleId, getRolesId } from "./getGroups";
-import { config } from "../config";
 import { logger } from "../logger";
 import { getGuildConfig } from "./guildData";
+
+// Messages posted before multi-menu support use the bare id; newer ones add ":<index>".
+export const GROUP_SELECT_MENU_ID = "groupSelectMenu";
+
+export function isGroupSelectMenu(customId: string): boolean {
+    return customId === GROUP_SELECT_MENU_ID || customId.startsWith(`${GROUP_SELECT_MENU_ID}:`);
+}
 
 export async function handleGroupSelect(interaction: StringSelectMenuInteraction): Promise<void> {
     try {
@@ -22,7 +28,7 @@ export async function handleGroupSelect(interaction: StringSelectMenuInteraction
         }
 
         const targetRoleID = getRoleId(selectedGroup, guild.id);
-        if (!guild.roles.cache.has(targetRoleID)) {
+        if (targetRoleID === undefined || !guild.roles.cache.has(targetRoleID)) {
             logger.error(`Role ID ${targetRoleID} for group ${selectedGroup} not found on guild ${guild.id}`);
             await interaction.reply({ content: "Le rôle associé à votre groupe est introuvable sur ce serveur. Contactez un développeur.", flags: MessageFlags.Ephemeral });
             return;

@@ -66,8 +66,7 @@ function readDate(interaction: ChatInputCommandInteraction): string | null | und
     if (raw === null) {
         return undefined;
     }
-    const parsed = parseIsoDate(raw);
-    return parsed === null ? null : parsed.toISOString().slice(0, 10);
+    return parseIsoDate(raw);
 }
 
 async function mapWithConcurrency<T, R>(items: readonly T[], limit: number, task: (item: T) => Promise<R>): Promise<R[]> {

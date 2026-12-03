@@ -44,7 +44,7 @@ Envoie l'emploi du temps de la semaine spécifiée dans le channel où la comman
 #### `/config gui`
 `/config gui`
 
-Génère un lien vers l'interface web de configuration du bot. Cette interface permet de configurer les channels pour chaque groupe, ainsi que d'autres paramètres du bot. Le lien généré est unique et ne peut être utilisé qu'une seule fois.
+Génère un lien vers l'interface web de configuration du bot. Cette interface permet de configurer les channels pour chaque groupe, ainsi que d'autres paramètres du bot. Le lien généré est valable 1 heure et ne peut être ouvert que par une seule personne à la fois : le premier navigateur qui l'ouvre le verrouille, jusqu'à ce qu'il soit libéré avec le bouton « Libérer le lien » ou qu'il expire.
 
 #### `/edt_config upload`
 `/edt_config upload <file>`
@@ -71,6 +71,8 @@ Permet d'uploader un fichier d'emploi du temps pour un groupe spécifique. Le fi
 `/select_group`
 
 Envoie un message avec un menu déroulant permettant aux utilisateurs de sélectionner leur groupe. Le bot attribuera automatiquement le rôle correspondant au groupe sélectionné.
+
+Convention de nommage des demi-groupes : un groupe dont le nom finit par `b` n'apparaît pas dans le menu, et un groupe dont le nom finit par `a` y est affiché sans ce suffixe (`g1a` → `g1`). Avec `g1a` et `g1b` configurés, le menu propose donc une seule entrée `g1`, qui attribue le rôle de `g1a`. Au-delà de 25 groupes, les options sont réparties sur plusieurs menus (125 groupes au maximum).
 
 #### `/salle`
 `/salle <subcommand> <...args>`
