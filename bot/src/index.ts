@@ -7,6 +7,7 @@ import { deployCommands } from "./deploy-commands";
 import cron from "node-cron"
 import { canRunCommand } from "./util/perm";
 import { sendTimetables } from "./util/daily_task";
+import { nextMondayInParis, tomorrowInParis } from "./util/dateSet";
 import { watchAllGuilds } from "./util/changeWatcher";
 import { handleGroupSelect } from "./util/groupSelect";
 import { generateDefaultGuildData } from "./util/guildData";
@@ -125,11 +126,12 @@ process.on("uncaughtException", (error) => {
 client.login(config.DISCORD_TOKEN);
 startInternalServer();
 // index.ts — cron blocks
-cron.schedule('00 18 * * 0-4', async () => {
-    const today = new Date();
-    const tomorrow = new Date(today);
-    tomorrow.setDate(today.getDate() + 1);
+// Crons run in Paris time, whatever the timezone of the host.
+const CRON_OPTIONS = { timezone: "Europe/Paris" } as const;
 
+// Sunday to Thursday at 18:00: tomorrow's timetable.
+cron.schedule("0 18 * * 0-4", async () => {
+    const tomorrow = tomorrowInParis();
     for (const guild of client.guilds.cache.values()) {
         try {
             await sendTimetables("day", tomorrow, guild.id);
@@ -137,25 +139,24 @@ cron.schedule('00 18 * * 0-4', async () => {
             logger.error(`Failed to send daily timetable for guild ${guild.id}: ${error}`);
         }
     }
-});
+}, CRON_OPTIONS);
 
-cron.schedule('50 17 * * 0', async () => {
-    const nextMonday = new Date();
-    nextMonday.setDate(nextMonday.getDate() + 1);
-
+// Sunday at 17:50: next week's timetable.
+cron.schedule("50 17 * * 0", async () => {
+    const monday = nextMondayInParis();
     for (const guild of client.guilds.cache.values()) {
         try {
-            await sendTimetables("week", nextMonday, guild.id);
+            await sendTimetables("week", monday, guild.id);
         } catch (error) {
             logger.error(`Failed to send weekly timetable for guild ${guild.id}: ${error}`);
         }
     }
-});
+}, CRON_OPTIONS);
 
 if (cron.validate(config.WATCH_CRON)) {
     cron.schedule(config.WATCH_CRON, async () => {
         await watchAllGuilds(client.guilds.cache.map((guild) => guild.id));
-    }, { timezone: "Europe/Paris" });
+    }, CRON_OPTIONS);
 } else {
     logger.error(`Invalid WATCH_CRON expression "${config.WATCH_CRON}", timetable change detection disabled.`);
 }
