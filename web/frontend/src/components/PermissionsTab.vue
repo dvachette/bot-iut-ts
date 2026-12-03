@@ -8,6 +8,7 @@ import Button from "primevue/button";
 import Message from "primevue/message";
 import { useToast } from "primevue/usetoast";
 import { apiRequest, errorText } from "@/api";
+import { trackUnsavedChanges } from "@/unsaved";
 
 interface RoleOption {
     id: string;
@@ -32,12 +33,14 @@ const savedSnapshot = ref<string>("[]");
 const loading = ref<boolean>(true);
 const saving = ref<boolean>(false);
 const loadError = ref<string | null>(null);
+const staleCount = ref<number>(0);
 
 function snapshot(list: readonly PermissionRow[]): string {
     return JSON.stringify(list.map((row) => [row.command, [...row.roles].sort()]));
 }
 
 const dirty = computed<boolean>(() => snapshot(rows.value) !== savedSnapshot.value);
+trackUnsavedChanges(dirty);
 
 function toPayload(list: readonly PermissionRow[]): Record<string, string[]> {
     const payload: Record<string, string[]> = {};
@@ -54,13 +57,13 @@ async function load(): Promise<void> {
         const data: PermissionsResponse = await apiRequest<PermissionsResponse>("permissions");
         const roleIds: ReadonlySet<string> = new Set(data.roles.map((role) => role.id));
         roles.value = data.roles;
-        rows.value = [...data.commands]
+        const stored: PermissionRow[] = [...data.commands]
             .sort((a, b) => a.localeCompare(b))
-            .map((command) => ({
-                command,
-                roles: (data.permissions[command] ?? []).filter((id) => roleIds.has(id)),
-            }));
-        savedSnapshot.value = snapshot(rows.value);
+            .map((command) => ({ command, roles: [...(data.permissions[command] ?? [])] }));
+        rows.value = stored.map((row) => ({ ...row, roles: row.roles.filter((id) => roleIds.has(id)) }));
+        staleCount.value = stored.reduce((total, row) => total + row.roles.filter((id) => !roleIds.has(id)).length, 0);
+        // Saved state is the stored file: deleted roles make the form dirty until saved.
+        savedSnapshot.value = snapshot(stored);
     } catch (error) {
         loadError.value = errorText(error);
     } finally {
@@ -73,6 +76,7 @@ async function save(): Promise<void> {
     try {
         await apiRequest<void>("permissions", "PUT", toPayload(rows.value));
         savedSnapshot.value = snapshot(rows.value);
+        staleCount.value = 0;
         toast.add({ severity: "success", summary: "Enregistré", life: 3000 });
     } catch (error) {
         toast.add({
@@ -92,6 +96,10 @@ onMounted(load);
 <template>
     <Message v-if="loadError !== null" severity="error">{{ loadError }}</Message>
     <div v-else class="permissions">
+        <Message v-if="staleCount > 0" severity="warn" :closable="false">
+            {{ staleCount }} référence(s) à des rôles supprimés de Discord ont été retirées du formulaire.
+            Enregistrez pour mettre la configuration à jour.
+        </Message>
         <Message severity="info" :closable="false">
             Une commande sans rôle n'est utilisable que par le propriétaire du serveur, les membres
             avec la permission Administrateur et le rôle administrateur. Donner accès à /config

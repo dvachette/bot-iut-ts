@@ -45,7 +45,7 @@ async function readErrorMessage(response: Response): Promise<string> {
 
 export async function apiRequest<T>(
     resource: string,
-    method: "GET" | "PUT" = "GET",
+    method: "GET" | "PUT" | "POST" | "DELETE" = "GET",
     body?: unknown,
 ): Promise<T> {
     if (LINK_TOKEN === null) {
