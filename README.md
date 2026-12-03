@@ -50,13 +50,14 @@ Génère un lien vers l'interface web de configuration du bot. Cette interface p
 Permet d'uploader un fichier d'emploi du temps pour un groupe spécifique. Le fichier doit être au format YAML et respecter la structure attendue par le bot.
 
 #### `/permission`
-`/permission <subcommand> <...args>`
+Choisit quels rôles peuvent utiliser chaque commande. La commande est autocomplétée (avec sa description), et les réponses ne sont visibles que par vous.
 
-- `/permission grant <role> <command>` : Accorde la permission d'utiliser une commande spécifique à un rôle.
-- `/permission revoke <role> <command>` : Révoque la permission d'utiliser une commande spécifique à un rôle.
-- `/permission list <command>` : Liste toutes les permissions configurées pour une commande spécifique.
-- `/permission help` : Affiche l'aide pour la commande permission.
-- `/permission listall` : Liste toutes les permissions configurées pour toutes les commandes.
+- `/permission accorder <commande> <role>` : autorise un rôle à utiliser une commande. `@everyone` l'ouvre à tous les membres ; un avertissement s'affiche si la commande modifie la configuration du bot.
+- `/permission retirer <commande> <role>` : retire ce droit.
+- `/permission voir [commande] [role]` : sans option, affiche toutes les commandes et les rôles autorisés. Avec `commande`, détaille une commande ; avec `role`, liste les commandes accessibles à ce rôle.
+- `/permission reinitialiser <commande>` : retire tous les rôles, la commande redevient réservée aux admins.
+
+Le propriétaire du serveur, les administrateurs et le rôle admin défini dans les Paramètres peuvent toujours tout utiliser. Les permissions se gèrent aussi dans l'onglet **Permissions** de `/config gui`.
 
 #### `/role`
 `/role <subcommand> <...args>`
