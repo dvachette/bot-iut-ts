@@ -1,6 +1,6 @@
 
 import { logger } from "./logger";
-import { Client, GatewayIntentBits } from "discord.js";
+import { Client, GatewayIntentBits, MessageFlags, type Interaction } from "discord.js";
 import { config } from "./config";
 import { commands } from "./commands";
 import { deployCommands } from "./deploy-commands";
@@ -40,32 +40,77 @@ client.on("guildCreate", async (guild) => {
     logger.info(`Deployed commands to guild: ${guild.name}`);
 });
 
-client.on("interactionCreate", async (interaction) => {
+async function handleInteraction(interaction: Interaction): Promise<void> {
     if (interaction.isStringSelectMenu() && interaction.customId === "groupSelectMenu") {
         await handleGroupSelect(interaction);
         return;
     }
 
     if (!interaction.isChatInputCommand()) {
-        return
-    };
+        return;
+    }
 
     const { commandName } = interaction;
     logger.info(`Received command: ${commandName} from user: ${interaction.user.id} in guild: ${interaction.guild?.id} (${interaction.guild?.name})`);
-    if (commands[commandName as keyof typeof commands]) {
-        if (!interaction.guild) {
-            logger.info(`Command ${commandName} used in DM by user: ${interaction.user.id}, aborting.`);
-            return interaction.reply({ content: "This command can only be used in a server.", ephemeral: true });
-        }
-        if (!canRunCommand(interaction)) {
-            logger.info(`User ${interaction.user.id} does not have permission to use command: ${commandName}, aborting.`);
-            return interaction.reply({ content: "You do not have permission to use this command.", ephemeral: true });
-        }
-        await commands[commandName as keyof typeof commands].execute(interaction);
-    } else {
+    if (!commands[commandName as keyof typeof commands]) {
         logger.info(`Command ${commandName} not found.`);
-        await interaction.reply({ content: "Unknown command", ephemeral: true });
+        await interaction.reply({ content: "Unknown command", flags: MessageFlags.Ephemeral });
+        return;
     }
+    if (!interaction.guild) {
+        logger.info(`Command ${commandName} used in DM by user: ${interaction.user.id}, aborting.`);
+        await interaction.reply({ content: "This command can only be used in a server.", flags: MessageFlags.Ephemeral });
+        return;
+    }
+    if (!canRunCommand(interaction)) {
+        logger.info(`User ${interaction.user.id} does not have permission to use command: ${commandName}, aborting.`);
+        await interaction.reply({ content: "You do not have permission to use this command.", flags: MessageFlags.Ephemeral });
+        return;
+    }
+    await commands[commandName as keyof typeof commands].execute(interaction);
+}
+
+// Tells the user something went wrong, whatever state the interaction is in.
+async function replyWithError(interaction: Interaction): Promise<void> {
+    if (!interaction.isRepliable()) {
+        return;
+    }
+    const content = "❌ Une erreur inattendue est survenue.";
+    try {
+        if (interaction.deferred || interaction.replied) {
+            await interaction.followUp({ content, flags: MessageFlags.Ephemeral });
+        } else {
+            await interaction.reply({ content, flags: MessageFlags.Ephemeral });
+        }
+    } catch (error) {
+        logger.error(`Failed to report error to user ${interaction.user.id}: ${error}`);
+    }
+}
+
+client.on("interactionCreate", async (interaction) => {
+    try {
+        await handleInteraction(interaction);
+    } catch (error) {
+        const stack = error instanceof Error ? error.stack ?? error.message : String(error);
+        logger.error(`Unhandled error while processing interaction ${interaction.id} from user ${interaction.user.id}: ${stack}`);
+        await replyWithError(interaction);
+    }
+});
+
+client.on("error", (error) => {
+    logger.error(`Discord client error: ${error.stack ?? error.message}`);
+});
+
+// Last-resort safety net: without these handlers, Node exits on the first unhandled rejection.
+process.on("unhandledRejection", (reason) => {
+    const detail = reason instanceof Error ? reason.stack ?? reason.message : String(reason);
+    logger.error(`Unhandled promise rejection: ${detail}`);
+});
+
+// The process state is unknown after a synchronous uncaught exception: log it and let Docker restart us.
+process.on("uncaughtException", (error) => {
+    logger.error(`Uncaught exception: ${error.stack ?? error.message}`);
+    process.exit(1);
 });
 
 client.login(config.DISCORD_TOKEN);
