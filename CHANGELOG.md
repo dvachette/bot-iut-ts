@@ -25,6 +25,16 @@ Un MP de confirmation est envoyé à l'activation : si vos messages privés sont
 **`/broadcast` en sous-commandes**
 `/broadcast send | create | delete | list | add | remove`, avec autocomplétion du nom de groupe et sélection du salon dans une liste. Les réponses ne sont visibles que par vous. L'ancienne option `action` disparaît.
 
+**`/permission` en sous-commandes**
+`/permission accorder | retirer | voir | reinitialiser` :
+- autocomplétion des commandes, avec leur description ;
+- noms de commande vérifiés : une faute de frappe est refusée au lieu d'être enregistrée ;
+- vue d'ensemble de qui peut utiliser quoi, ou des commandes accessibles à un rôle ;
+- avertissement si une commande d'administration est ouverte à `@everyone` ;
+- réponses visibles par vous seul, sans mentionner les rôles.
+
+Les anciennes actions `grant`, `revoke`, `list`, `listall` et `help` disparaissent.
+
 **Emploi du temps des salles**
 - `/salle edt <nom> [date] [semaine]` : l'emploi du temps d'une salle, avec autocomplétion du nom.
 - `/salle libres [heure] [date]` : les salles libres maintenant ou à l'heure choisie, et jusqu'à quand.

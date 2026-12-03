@@ -1,105 +1,193 @@
-import { SlashCommandBuilder, CommandInteractionOptionResolver, ChatInputCommandInteraction, MessageFlags } from "discord.js";
-import { PermissionGroup, getPermissions, savePermissions } from "../util/perm";
+import {
+    MessageFlags,
+    SlashCommandBuilder,
+    type AutocompleteInteraction,
+    type CacheType,
+    type ChatInputCommandInteraction,
+    type SlashCommandStringOption,
+} from "discord.js";
+import { getGuildConfig } from "../util/guildData";
+import { getPermissions, savePermissions, type PermissionGroup } from "../util/perm";
+import { truncate } from "../util/embeds";
+import { moduleLogger } from "../logger";
+// Circular import (index.ts imports this file): only read inside functions, once every module is loaded.
+import { commands } from "./index";
+
+const log = moduleLogger("permission");
+const MAX_REPLY_LENGTH = 2000;
+const AUTOCOMPLETE_LIMIT = 25;
+const MAX_CHOICE_LENGTH = 100;
+// Commands that change the bot's configuration: granting them to everyone deserves a warning.
+const SENSITIVE_COMMANDS: ReadonlySet<string> = new Set(["permission", "config", "edt_config", "broadcast", "role", "detection"]);
+
+function commandDescriptions(): Map<string, string> {
+    return new Map(Object.values(commands).map((command) => [command.data.name, command.data.description]));
+}
+
+const commandOption = (description: string, required = true) => (option: SlashCommandStringOption) =>
+    option.setName("commande").setDescription(description).setRequired(required).setAutocomplete(true);
 
 export const data = new SlashCommandBuilder()
     .setName("permission")
-    .setDescription("Gérer les permissions pour les commandes du bot.")
-    .addStringOption(option =>
-        option.setName("action")
-            .setDescription("L'action à réaliser")
-            .setRequired(true)
-            .addChoices(
-                { name: "grant", value: "grant" },
-                { name: "revoke", value: "revoke" },
-                { name: "list", value: "list" },
-                { name: "help", value: "help" },
-                { name: "listall", value: "listall" }
-            )
+    .setDescription("Choisir quels rôles peuvent utiliser chaque commande du bot")
+    .addSubcommand((sub) =>
+        sub
+            .setName("accorder")
+            .setDescription("Autorise un rôle à utiliser une commande")
+            .addStringOption(commandOption("Commande à autoriser"))
+            .addRoleOption((option) => option.setName("role").setDescription("Rôle autorisé (@everyone : tout le monde)").setRequired(true)),
     )
-    .addRoleOption(option =>
-        option.setName("role")
-            .setDescription("Le rôle à modifier")
-            .setRequired(false)
+    .addSubcommand((sub) =>
+        sub
+            .setName("retirer")
+            .setDescription("Retire à un rôle le droit d'utiliser une commande")
+            .addStringOption(commandOption("Commande concernée"))
+            .addRoleOption((option) => option.setName("role").setDescription("Rôle à retirer").setRequired(true)),
     )
-    .addStringOption(option =>
-        option.setName("command")
-            .setDescription("La commande à laquelle appliquer l'action")
-            .setRequired(false)
+    .addSubcommand((sub) =>
+        sub
+            .setName("voir")
+            .setDescription("Affiche qui peut utiliser quoi (tout, une commande ou un rôle)")
+            .addStringOption(commandOption("Commande à détailler", false))
+            .addRoleOption((option) => option.setName("role").setDescription("Rôle dont lister les commandes")),
+    )
+    .addSubcommand((sub) =>
+        sub
+            .setName("reinitialiser")
+            .setDescription("Retire tous les rôles d'une commande (elle redevient réservée aux admins)")
+            .addStringOption(commandOption("Commande à réinitialiser")),
     );
 
-export async function execute(interaction: ChatInputCommandInteraction) {
-    const options = interaction.options as CommandInteractionOptionResolver;
+export async function autocomplete(interaction: AutocompleteInteraction): Promise<void> {
+    const query = interaction.options.getFocused().toLowerCase();
+    const choices = [...commandDescriptions()]
+        .filter(([name, description]) => name.includes(query) || description.toLowerCase().includes(query))
+        .sort(([a], [b]) => a.localeCompare(b))
+        .slice(0, AUTOCOMPLETE_LIMIT)
+        .map(([name, description]) => ({ name: truncate(`/${name} — ${description}`, MAX_CHOICE_LENGTH), value: name }));
+    await interaction.respond(choices);
+}
 
-    if (!interaction.guildId) {
-        return interaction.reply({ content: "Vous devez être dans un serveur pour utiliser cette commande.", flags: ["Ephemeral"] })
-    }
+function reply(interaction: ChatInputCommandInteraction, content: string): Promise<unknown> {
+    // Role mentions are displayed but never ping anyone.
+    return interaction.reply({ content: truncate(content, MAX_REPLY_LENGTH), allowedMentions: { parse: [] }, flags: MessageFlags.Ephemeral });
+}
+
+function roleMention(roleId: string, guildId: string): string {
+    return roleId === guildId ? "@everyone" : `<@&${roleId}>`;
+}
+
+// Accepts "/salle" as well as "salle"; null when no such command exists.
+function resolveCommand(raw: string): string | null {
+    const name = raw.trim().replace(/^\//, "").toLowerCase();
+    return commandDescriptions().has(name) ? name : null;
+}
+
+function adminFooter(guildId: string): string {
+    const adminRoleId = getGuildConfig(guildId).adminRoleId;
+    return "\n\n*Le propriétaire, les administrateurs du serveur"
+        + (adminRoleId ? ` et le rôle ${roleMention(adminRoleId, guildId)}` : "")
+        + " peuvent toujours tout utiliser.*";
+}
+
+function overview(permissions: PermissionGroup, guildId: string): string {
+    const lines = [...commandDescriptions().keys()].sort().map((name) => {
+        const roles = permissions[name] ?? [];
+        return `**/${name}** : ${roles.length === 0 ? "admins uniquement" : roles.map((id) => roleMention(id, guildId)).join(", ")}`;
+    });
+    return `Qui peut utiliser quoi :\n${lines.join("\n")}${adminFooter(guildId)}`;
+}
+
+export async function execute(interaction: ChatInputCommandInteraction<CacheType>): Promise<void> {
     const guildId = interaction.guildId;
-    const action = options.getString("action");
-    const role = options.getRole("role");
-    const command = options.getString("command");
-
-
-    if (!action) {
-        return interaction.reply({ content: "Veuillez spécifier une action.", flags: MessageFlags.Ephemeral });
+    if (!guildId) {
+        await interaction.reply({ content: "Commande utilisable uniquement sur un serveur.", flags: MessageFlags.Ephemeral });
+        return;
     }
-    await interaction.deferReply();
-    let permissions: PermissionGroup;
+    const subcommand = interaction.options.getSubcommand(true);
+    const rawCommand = interaction.options.getString("commande");
+    const role = interaction.options.getRole("role");
+    const permissions = getPermissions(guildId);
 
-    try {
-        permissions = getPermissions(guildId);
-    } catch (error) {
-        return interaction.editReply("Erreur lors de la récupération des permissions.");
+    const command = rawCommand === null ? null : resolveCommand(rawCommand);
+    if (rawCommand !== null && command === null) {
+        await reply(interaction, `La commande \`${rawCommand}\` n'existe pas. Choisissez-la dans la liste proposée.`);
+        return;
     }
 
-    switch (action) {
-        case "grant":
-            if (!role || !command) {
-                return interaction.editReply("Veuillez spécifier un rôle et une commande.");
+    if (subcommand === "voir") {
+        if (command !== null) {
+            const roles = permissions[command] ?? [];
+            await reply(interaction, roles.length === 0
+                ? `**/${command}** est réservée aux admins.${adminFooter(guildId)}`
+                : `**/${command}** est utilisable par : ${roles.map((id) => roleMention(id, guildId)).join(", ")}${adminFooter(guildId)}`);
+        } else if (role !== null) {
+            const allowed = Object.keys(permissions).filter((name) => permissions[name].includes(role.id) || permissions[name].includes(guildId)).sort();
+            await reply(interaction, allowed.length === 0
+                ? `${roleMention(role.id, guildId)} ne peut utiliser aucune commande.${adminFooter(guildId)}`
+                : `${roleMention(role.id, guildId)} peut utiliser : ${allowed.map((name) => `**/${name}**`).join(", ")}`
+                    + (role.id !== guildId && allowed.some((name) => permissions[name].includes(guildId)) ? "\n*(y compris les commandes ouvertes à @everyone)*" : ""));
+        } else {
+            await reply(interaction, overview(permissions, guildId));
+        }
+        return;
+    }
+
+    if (command === null) {
+        await reply(interaction, "Précisez une commande.");
+        return;
+    }
+    const current = permissions[command] ?? [];
+
+    switch (subcommand) {
+        case "accorder": {
+            if (role === null) {
+                return;
             }
-            if (!permissions[command]) {
-                permissions[command] = [];
+            if (current.includes(role.id)) {
+                await reply(interaction, `${roleMention(role.id, guildId)} peut déjà utiliser **/${command}**.`);
+                return;
             }
-            if (!permissions[command].includes(role.id)) {
-                permissions[command].push(role.id);
-                savePermissions(permissions, guildId);
-            }
-            return interaction.editReply(`Permission accordée : ${role.name} peut utiliser la commande ${command}.`);
-        case "revoke":
-            if (!role || !command) {
-                return interaction.editReply("Veuillez spécifier un rôle et une commande.");
-            } if (!permissions[command] || !permissions[command].includes(role.id)) {
-                return interaction.editReply(`Le rôle ${role.name} n'a pas la permission d'utiliser la commande ${command}.`);
-            }
-            permissions[command] = permissions[command].filter(id => id !== role.id);
+            permissions[command] = [...current, role.id];
             savePermissions(permissions, guildId);
-            return interaction.editReply(`Permission révoquée : ${role.name} ne peut plus utiliser la commande ${command}.`);
-
-        case "list":
-            if (!command) {
-                return interaction.editReply("Veuillez spécifier une commande pour lister les permissions.");
+            log.info("Permission granted", { guild: guildId, command, role: role.id, by: interaction.user.id });
+            const warning = role.id === guildId && SENSITIVE_COMMANDS.has(command)
+                ? `\n⚠️ **/${command}** modifie la configuration du bot : tout le monde peut maintenant l'utiliser.`
+                : "";
+            await reply(interaction, `✅ ${roleMention(role.id, guildId)} peut maintenant utiliser **/${command}**.${warning}`);
+            return;
+        }
+        case "retirer": {
+            if (role === null) {
+                return;
             }
-            if (!permissions[command]) {
-                return interaction.editReply(`Aucune permission trouvée pour la commande ${command}.`);
+            if (!current.includes(role.id)) {
+                await reply(interaction, `${roleMention(role.id, guildId)} n'avait pas accès à **/${command}**.`);
+                return;
             }
-            const roles = permissions[command].map(roleId => `<@&${roleId}>`).join(", ");
-            return interaction.editReply(`Rôles ayant la permission d'utiliser la commande ${command} : ${roles || "Aucun"}.`);
-        case "listall":
-            let response = "Permissions actuelles :\n";
-            for (const cmd in permissions) {
-                const roles = permissions[cmd].map(roleId => `<@&${roleId}>`).join(", ");
-                response += `**${cmd}**: ${roles || "Aucun"}\n`;
+            const remaining = current.filter((id) => id !== role.id);
+            if (remaining.length === 0) {
+                delete permissions[command];
+            } else {
+                permissions[command] = remaining;
             }
-            return interaction.editReply(response || "Aucune permission définie.");
-
-        case "help":
-            return interaction.editReply("Utilisez `/permission grant <role> <command>` pour accorder une permission.\n" +
-                "`/permission revoke <role> <command>` pour révoquer une permission.\n" +
-                "`/permission list` pour lister les permissions.\n" +
-                "`/permission listall` pour lister toutes les permissions.\n" +
-                "`/permission help` pour afficher cette aide.\n" +
-                "Attention, il faut mettre le nom de la commande sans le slash, par exemple `permission` pour `/permission`.\n" +
-                "Les administrateurs peuvent toujours exécuter toutes les commandes, même sans permissions explicites.\n");
+            savePermissions(permissions, guildId);
+            log.info("Permission revoked", { guild: guildId, command, role: role.id, by: interaction.user.id });
+            await reply(interaction, `✅ ${roleMention(role.id, guildId)} ne peut plus utiliser **/${command}**.`
+                + (remaining.length === 0 ? " Elle est désormais réservée aux admins." : ""));
+            return;
+        }
+        case "reinitialiser":
+            if (current.length === 0) {
+                await reply(interaction, `**/${command}** est déjà réservée aux admins.`);
+                return;
+            }
+            delete permissions[command];
+            savePermissions(permissions, guildId);
+            log.info("Permissions reset", { guild: guildId, command, by: interaction.user.id });
+            await reply(interaction, `✅ **/${command}** est de nouveau réservée aux admins (${current.length} rôle(s) retiré(s)).`);
+            return;
         default:
-            return interaction.editReply("❗Action non reconnue.");
+            await reply(interaction, "Sous-commande inconnue.");
     }
 }
