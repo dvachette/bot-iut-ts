@@ -72,6 +72,16 @@ Permet d'uploader un fichier d'emploi du temps pour un groupe spécifique. Le fi
 
 Envoie un message avec un menu déroulant permettant aux utilisateurs de sélectionner leur groupe. Le bot attribuera automatiquement le rôle correspondant au groupe sélectionné.
 
+#### `/salle`
+`/salle <subcommand> <...args>`
+
+- `/salle edt <nom> [date] [semaine]` : Affiche l'emploi du temps d'une salle pour le jour donné (par défaut aujourd'hui), ou pour toute la semaine contenant ce jour si `semaine` est activé. Le nom de la salle est proposé en autocomplétion.
+- `/salle libres [heure] [date]` : Liste les salles libres à l'heure donnée (par défaut maintenant), avec l'heure jusqu'à laquelle elles restent libres, ainsi que les salles occupées.
+
+Les réponses ne sont visibles que par l'utilisateur qui lance la commande. Les salles se configurent dans l'onglet **Salles** de l'interface web : on y colle l'URL ICalendar générée par ADE pour la salle, les dates étant remplacées automatiquement par `START` et `END`.
+
+Comme toute commande, `/salle` n'est utilisable par défaut que par les administrateurs : pour l'ouvrir à tous les membres, accordez-la au rôle `@everyone` dans l'onglet **Permissions**.
+
 ### Détection des changements d'emploi du temps
 Le bot peut prévenir chaque groupe quand son emploi du temps change (cours ajouté, annulé, déplacé, changement de salle ou d'enseignant). Cette option s'active dans l'onglet **Paramètres** de l'interface web (`/config gui`), où l'on règle aussi la période surveillée (7 jours par défaut) et la mention du rôle du groupe.
 
