@@ -108,6 +108,8 @@ Pour tester le bot sans dépendre d'ADE, une instance peut utiliser des emplois 
 
 Un onglet **Bac à sable** apparaît alors dans l'interface web. On y crée des calendriers et on y ajoute, modifie ou supprime des cours (le bouton « Semaine type » remplit la semaine en cours). Pour qu'un groupe ou une salle utilise un calendrier virtuel, mettez `sandbox://<nom>` comme URL dans l'onglet **Emplois du temps** ou **Salles**. Toutes les commandes et tâches du bot l'utilisent alors à la place d'ADE.
 
+Pour réutiliser un calendrier les semaines suivantes, les flèches avancent ou reculent tous ses cours d'une semaine, et « Amener à cette semaine » décale le calendrier pour que sa première semaine devienne la semaine en cours (la suivante le week-end). Les jours et horaires sont conservés, ainsi que les identifiants des cours : si la détection tourne, le décalage apparaît comme des cours déplacés. Lancez donc la détection juste après pour repartir d'une nouvelle référence.
+
 Pour tester la détection des changements : activez-la dans **Paramètres**, cliquez sur « Lancer la détection maintenant » une première fois pour enregistrer la référence, modifiez les cours, enregistrez, puis relancez la détection : les changements sont postés dans le salon du groupe.
 
 Les calendriers virtuels sont stockés dans `data/sandbox.json` et sont communs à tous les serveurs de l'instance.

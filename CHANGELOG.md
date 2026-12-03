@@ -67,7 +67,7 @@ Les réponses ne sont visibles que par vous.
   - `LOG_LEVEL` : niveau de détail des logs ;
   - `WEB_HOST_PORT` : port public de l'interface web, en repli sur `INTERNAL_PORT` ;
   - `SANDBOX_ENABLED` : **instances de test uniquement**.
-- **Bac à sable :** avec `SANDBOX_ENABLED=true`, un onglet « Bac à sable » permet de créer des emplois du temps virtuels (`sandbox://<nom>`), de les modifier à volonté et de lancer la détection immédiatement.
+- **Bac à sable :** avec `SANDBOX_ENABLED=true`, un onglet « Bac à sable » permet de créer des emplois du temps virtuels (`sandbox://<nom>`), de les modifier à volonté et de lancer la détection immédiatement. Les flèches et le bouton « Amener à cette semaine » font glisser un calendrier dans le temps sans le ressaisir.
 - **Docker :** les conteneurs tournent sans root, avec des healthchecks. Le workflow de déploiement rend automatiquement le dossier `data/` au user `node` (uid 1000) ; si vous déployez autrement, faites ce `chown` une fois à la main.
 - **Logs :** une ligne par événement au format `date NIVEAU [module] message clé=valeur`, avec le contexte (serveur, groupe, commande, durée) et un résumé à chaque vérification ou envoi. Le bot écrit dans `data/logs/bot.log`, avec rotation. Le site de config journalise chaque requête, token masqué. Aucun contenu de message ni token n'est écrit dans les logs.
 - **CI :** une CI (typecheck, tests, build) tourne maintenant à chaque push.
