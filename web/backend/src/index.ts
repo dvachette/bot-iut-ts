@@ -9,9 +9,23 @@ import { permissionsRouter } from "@/routes/permissions";
 import { broadcastsRouter } from "@/routes/broadcasts";
 import { settingsRouter } from "@/routes/settings";
 import { roomsRouter } from "@/routes/rooms";
+import { sessionRouter } from "@/routes/session";
 import path from "node:path"
 
 const app: express.Express = express();
+app.disable("x-powered-by");
+
+// The access token is in the URL: never leak it through the Referer header.
+app.use((_req: express.Request, res: express.Response, next: express.NextFunction): void => {
+    res.setHeader("Referrer-Policy", "no-referrer");
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    res.setHeader("X-Frame-Options", "DENY");
+    res.setHeader(
+        "Content-Security-Policy",
+        "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
+    );
+    next();
+});
 app.use(express.json());
 
 app.use("/internal", internalRouter);
@@ -24,12 +38,20 @@ app.use("/api/:token/permissions", permissionsRouter);
 app.use("/api/:token/broadcasts", broadcastsRouter);
 app.use("/api/:token/settings", settingsRouter);
 app.use("/api/:token/rooms", roomsRouter);
+app.use("/api/:token/session", sessionRouter);
 
 const PUBLIC_DIR: string = path.resolve(process.cwd(), "public");
 
 app.use(express.static(PUBLIC_DIR));
 app.get("/:token", (_req: express.Request, res: express.Response): void => {
     res.sendFile("index.html", { root: PUBLIC_DIR });
+});
+
+// Unexpected errors (malformed JSON body, unreadable file...) as JSON instead of an HTML page.
+app.use((error: unknown, _req: express.Request, res: express.Response, _next: express.NextFunction): void => {
+    const status = typeof error === "object" && error !== null && "status" in error && typeof error.status === "number" ? error.status : 500;
+    console.error(error);
+    res.status(status).json({ error: status === 500 ? "Erreur interne du serveur." : String(error) });
 });
 
 app.listen(config.SERVER_PORT, () => {

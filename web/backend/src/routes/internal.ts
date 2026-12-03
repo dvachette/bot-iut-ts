@@ -1,5 +1,6 @@
 // web/backend/src/routes/internal.ts
 import { Router } from "express";
+import { timingSafeEqual } from "node:crypto";
 import { config } from "@/config";
 import { registerToken } from "@/tokenStore";
 
@@ -7,9 +8,15 @@ const ONE_HOUR_MS = 60 * 60 * 1000;
 
 export const internalRouter: Router = Router();
 
+function isAuthorized(header: string | undefined): boolean {
+    const expected = Buffer.from(`Bearer ${config.INTERNAL_API_SECRET}`);
+    const received = Buffer.from(header ?? "");
+    return received.length === expected.length && timingSafeEqual(received, expected);
+}
+
 // Appelé par le bot, pas par le frontend
 internalRouter.post("/tokens", (req, res) => {
-    if (req.header("Authorization") !== `Bearer ${config.INTERNAL_API_SECRET}`) {
+    if (!isAuthorized(req.header("Authorization"))) {
         res.sendStatus(401);
         return;
     }

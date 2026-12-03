@@ -3,7 +3,7 @@ import { Router } from "express";
 import fs from "fs";
 import YAML from "yaml";
 import { getGuildDataPath } from "#/guildData";
-import { validateEdtConfig, type EdtConfig } from "#/edtConfig";
+import { isValidEdtUrl, toEdtUrlTemplate, validateEdtConfig, type EdtConfig } from "#/edtConfig";
 import { fetchChannelOptions, fetchRoleOptions } from "@/services/discord";
 import { writeAtomic } from "@/services/guildFiles";
 
@@ -46,5 +46,45 @@ edtRouter.put("/", async (req, res) => {
         res.sendStatus(204);
     } catch (error) {
         res.status(502).json({ error: `Discord API error: ${String(error)}` });
+    }
+});
+const TEST_FETCH_TIMEOUT_MS = 10_000;
+
+function currentWeek(): { from: string; to: string } {
+    const now = new Date();
+    const weekday = now.getUTCDay(); // 0 = Sunday
+    const monday = new Date(now);
+    monday.setUTCDate(now.getUTCDate() + (weekday === 0 ? -6 : 1 - weekday));
+    const sunday = new Date(monday);
+    sunday.setUTCDate(monday.getUTCDate() + 6);
+    return { from: monday.toISOString().slice(0, 10), to: sunday.toISOString().slice(0, 10) };
+}
+
+// Downloads the current week of a timetable URL to check that it works.
+edtRouter.post("/test", async (req, res) => {
+    const raw: unknown = (req.body as { url?: unknown } | undefined)?.url;
+    const template = typeof raw === "string" ? toEdtUrlTemplate(raw) : "";
+    // Only the expected ADE URL format is fetched: never an arbitrary user-provided URL.
+    if (!isValidEdtUrl(template)) {
+        res.status(400).json({ error: "L'URL ne correspond pas au format attendu." });
+        return;
+    }
+    const { from, to } = currentWeek();
+    try {
+        const response = await fetch(template.replace("START", from).replace("END", to), {
+            signal: AbortSignal.timeout(TEST_FETCH_TIMEOUT_MS),
+        });
+        if (!response.ok) {
+            res.status(502).json({ error: `ADE a répondu HTTP ${response.status}.` });
+            return;
+        }
+        const body = await response.text();
+        if (!body.includes("BEGIN:VCALENDAR")) {
+            res.status(502).json({ error: "La réponse d'ADE n'est pas un calendrier." });
+            return;
+        }
+        res.json({ events: body.split("BEGIN:VEVENT").length - 1, from, to });
+    } catch (error) {
+        res.status(502).json({ error: `ADE injoignable : ${String(error)}` });
     }
 });

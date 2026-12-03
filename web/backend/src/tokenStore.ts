@@ -35,3 +35,12 @@ export function claimOrCheckLock(token: string, sessionId: string): boolean {
     }
     return entry.sessionId === sessionId;
 }
+// Frees the lock held by sessionId so that the link can be opened elsewhere.
+export function releaseLock(token: string, sessionId: string): boolean {
+    const entry = store.get(token);
+    if (!entry || entry.sessionId !== sessionId) {
+        return false;
+    }
+    entry.sessionId = null;
+    return true;
+}
