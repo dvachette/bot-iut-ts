@@ -1,5 +1,6 @@
 import { ChatInputCommandInteraction, SlashCommandBuilder, type CacheType } from "discord.js";
 import { sendTimetables } from "../util/daily_task";
+import { logger } from "../logger";
 import { parseIsoDate, tomorrowInParis } from "../util/dateSet";
 
 export const data = new SlashCommandBuilder()
@@ -38,6 +39,6 @@ export async function execute(interaction: ChatInputCommandInteraction<CacheType
         await interaction.editReply("✅ Terminé.");
     } catch (err) {
         await interaction.editReply("❌ Erreur.");
-        console.error(err);
+        logger.error(`Failed to send timetables for guild ${guildId}: ${err}`);
     }
 }

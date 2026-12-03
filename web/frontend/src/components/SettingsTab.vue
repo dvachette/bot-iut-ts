@@ -9,6 +9,7 @@ import InputNumber from "primevue/inputnumber";
 import Fieldset from "primevue/fieldset";
 import { useToast } from "primevue/usetoast";
 import { apiRequest, errorText } from "@/api";
+import type { RoleOption } from "#/apiTypes";
 import { trackUnsavedChanges } from "@/unsaved";
 import {
     DEFAULT_GUILD_SETTINGS,
@@ -16,11 +17,6 @@ import {
     WATCH_HORIZON_MIN_DAYS,
     type GuildSettings,
 } from "#/guildSettings";
-
-interface RoleOption {
-    id: string;
-    name: string;
-}
 
 interface SettingsResponse {
     settings: GuildSettings;

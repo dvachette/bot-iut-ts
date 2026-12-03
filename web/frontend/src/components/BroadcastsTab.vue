@@ -9,12 +9,8 @@ import Button from "primevue/button";
 import Message from "primevue/message";
 import { useToast } from "primevue/usetoast";
 import { apiRequest, errorText } from "@/api";
+import type { ChannelOption } from "#/apiTypes";
 import { trackUnsavedChanges } from "@/unsaved";
-
-interface ChannelOption {
-    id: string;
-    label: string;
-}
 
 interface BroadcastsResponse {
     broadcasts: Record<string, string[]>;

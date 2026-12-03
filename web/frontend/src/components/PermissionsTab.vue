@@ -8,12 +8,8 @@ import Button from "primevue/button";
 import Message from "primevue/message";
 import { useToast } from "primevue/usetoast";
 import { apiRequest, errorText } from "@/api";
+import type { RoleOption } from "#/apiTypes";
 import { trackUnsavedChanges } from "@/unsaved";
-
-interface RoleOption {
-    id: string;
-    name: string;
-}
 
 interface PermissionsResponse {
     permissions: Record<string, string[]>;

@@ -9,18 +9,9 @@ import Button from "primevue/button";
 import Message from "primevue/message";
 import { useToast } from "primevue/usetoast";
 import { apiRequest, errorText } from "@/api";
+import type { ChannelOption, RoleOption } from "#/apiTypes";
 import { trackUnsavedChanges } from "@/unsaved";
 import { toEdtUrlTemplate, validateEdtConfig, type EdtGroupEntry } from "#/edtConfig";
-
-interface RoleOption {
-    id: string;
-    name: string;
-}
-
-interface ChannelOption {
-    id: string;
-    label: string;
-}
 
 interface EdtResponse {
     groups: Record<string, EdtGroupEntry>;

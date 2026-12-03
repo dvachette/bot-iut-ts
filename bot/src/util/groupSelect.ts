@@ -1,6 +1,5 @@
 import { StringSelectMenuInteraction, GuildMember, MessageFlags, InteractionReplyOptions } from "discord.js";
 import { getRoleId, getRolesId } from "./getGroups";
-import { config } from "../config";
 import { logger } from "../logger";
 import { getGuildConfig } from "./guildData";
 
