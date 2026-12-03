@@ -3,7 +3,7 @@ import { logger } from "./logger";
 import { Client, GatewayIntentBits, MessageFlags, type Interaction } from "discord.js";
 import { config } from "./config";
 import { commands } from "./commands";
-import { deployCommands } from "./deploy-commands";
+import { deployCommands, removeGlobalCommands } from "./deploy-commands";
 import cron from "node-cron"
 import { canRunCommand } from "./util/perm";
 import { sendTimetables } from "./util/daily_task";
@@ -23,23 +23,27 @@ const client = new Client({
 });
 
 client.once("ready", async () => {
-    const guildIds = client.guilds.cache.map(guild => guild.id);
-    for (const guildId of guildIds) {
+    await removeGlobalCommands();
+    for (const guildId of client.guilds.cache.keys()) {
+        generateDefaultGuildData(guildId);
         try {
             await deployCommands({ guildId });
-            generateDefaultGuildData(guildId)
             logger.info(`Deployed commands to guild: ${guildId}`);
         } catch (error) {
-            logger.error(`Error deploying commands to guild ${guildId}:`, error);
+            logger.error(`Error deploying commands to guild ${guildId}: ${error}`);
         }
     }
     logger.info("Discord bot is ready! 🤖");
 });
 
 client.on("guildCreate", async (guild) => {
-    await deployCommands({ guildId: guild.id });
-    generateDefaultGuildData(guild.id)
-    logger.info(`Deployed commands to guild: ${guild.name}`);
+    generateDefaultGuildData(guild.id);
+    try {
+        await deployCommands({ guildId: guild.id });
+        logger.info(`Deployed commands to guild: ${guild.name}`);
+    } catch (error) {
+        logger.error(`Error deploying commands to guild ${guild.id}: ${error}`);
+    }
 });
 
 async function handleInteraction(interaction: Interaction): Promise<void> {
