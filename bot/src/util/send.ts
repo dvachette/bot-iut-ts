@@ -1,4 +1,4 @@
-import { EmbedBuilder, type SendableChannels } from "discord.js";
+import { EmbedBuilder, type MessageCreateOptions, type SendableChannels } from "discord.js";
 import { client } from "../index";
 import { logger } from "../logger";
 
@@ -42,17 +42,21 @@ export async function send(channelID: string, message: string): Promise<boolean>
 }
 
 // Never throws: failures are logged so that one unreachable channel cannot crash the bot.
-export async function sendEmbed(channelID: string, embed: EmbedBuilder): Promise<boolean> {
+export async function sendMessage(channelID: string, options: MessageCreateOptions): Promise<boolean> {
     const channel = resolveSendableChannel(channelID);
     if (channel === null) {
         return false;
     }
     try {
-        await channel.send({ embeds: [embed] });
-        logger.info(`Embed sent to channel ${channelID}.`);
+        await channel.send(options);
+        logger.info(`Message sent to channel ${channelID}.`);
         return true;
     } catch (error) {
-        logger.error(`Failed to send embed to channel ${channelID}: ${error}`);
+        logger.error(`Failed to send message to channel ${channelID}: ${error}`);
         return false;
     }
+}
+
+export function sendEmbed(channelID: string, embed: EmbedBuilder): Promise<boolean> {
+    return sendMessage(channelID, { embeds: [embed] });
 }
