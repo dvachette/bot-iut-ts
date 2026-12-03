@@ -15,7 +15,7 @@ export async function sendTimetables(range: TimetableRange, reference: Date, gui
     const dir = await downloadRangeICS(range, reference, guildId);
 
     try {
-        sendAllGroupsOfGuild(dir, range, reference, guildId);
+        await sendAllGroupsOfGuild(dir, range, reference, guildId);
     } catch (error) {
         logger.error(`Failed to send timetables for guild ${guildId}: ${error}`);
     } finally {
@@ -25,7 +25,7 @@ export async function sendTimetables(range: TimetableRange, reference: Date, gui
     logger.info(`Timetables sent for guild=${guildId}, range=${range}, reference=${reference.toISOString().slice(0, 10)}`);
 }
 
-function sendAllGroupsOfGuild(dir: string, range: TimetableRange, reference: Date, guildId: string): void {
+async function sendAllGroupsOfGuild(dir: string, range: TimetableRange, reference: Date, guildId: string): Promise<void> {
     const groups = getEdtGroups(guildId);
 
     for (const group in groups) {
@@ -40,16 +40,16 @@ function sendAllGroupsOfGuild(dir: string, range: TimetableRange, reference: Dat
             const embeds = buildEmbedsForGroup(dir, group, range, reference);
 
             if (embeds === null) {
-                send(groupData.channel, `Aucun calendrier trouvé pour le groupe ${group}.`);
+                await send(groupData.channel, `Aucun calendrier trouvé pour le groupe ${group}.`);
                 continue;
             }
             if (embeds.length === 0) {
-                send(groupData.channel, `Aucun événement trouvé pour le groupe ${group}.`);
+                await send(groupData.channel, `Aucun événement trouvé pour le groupe ${group}.`);
                 continue;
             }
 
             for (const embed of embeds) {
-                sendEmbed(groupData.channel, embed);
+                await sendEmbed(groupData.channel, embed);
             }
         } catch (error) {
             logger.error(`Failed to process timetable for group ${group} (guild ${guildId}): ${error}`);
@@ -83,21 +83,88 @@ function buildEmbedsForGroup(
 
     const isoDate = reference.toISOString().slice(0, 10);
     const rangeLabel = range === "day" ? `le ${isoDate}` : `la semaine du ${isoDate}`;
-    const dayFields = groupEventsByDay(events);
-    const fieldChunks = chunk(dayFields, 25);
+    const baseTitle = `📅 Emploi du temps pour le groupe ${group} ${rangeLabel}`;
+    const embedChunks = packFieldsIntoEmbeds(groupEventsByDay(events));
 
-    return fieldChunks.map((fields, index) => {
-        const suffix = fieldChunks.length > 1 ? ` (${index + 1}/${fieldChunks.length})` : "";
+    return embedChunks.map((fields, index) => {
+        const suffix = embedChunks.length > 1 ? ` (${index + 1}/${embedChunks.length})` : "";
         return new EmbedBuilder()
-            .setTitle(`📅 Emploi du temps pour le groupe ${group} ${rangeLabel}${suffix}`)
+            .setTitle(truncate(`${baseTitle}${suffix}`, EMBED_LIMITS.title))
             .addFields(fields)
             .setColor(0x2b6cb0);
     });
 }
 
-function groupEventsByDay(
-    events: readonly ical.VEvent[],
-): { readonly name: string; readonly value: string }[] {
+// Discord embed limits: https://discord.com/developers/docs/resources/message#embed-object-embed-limits
+const EMBED_LIMITS = {
+    title: 256,
+    fieldName: 256,
+    fieldValue: 1024,
+    fieldsPerEmbed: 25,
+    totalChars: 6000,
+} as const;
+
+interface EmbedField {
+    readonly name: string;
+    readonly value: string;
+}
+
+function truncate(text: string, max: number): string {
+    return text.length <= max ? text : `${text.slice(0, max - 1)}…`;
+}
+
+// Splits the lines of one day into fields whose value fits in the field value limit.
+function buildDayFields(dayLabel: string, lines: readonly string[]): EmbedField[] {
+    const separator = "\n\n";
+    const values: string[] = [];
+    let current = "";
+
+    for (const rawLine of lines) {
+        const line = truncate(rawLine, EMBED_LIMITS.fieldValue);
+        if (current.length === 0) {
+            current = line;
+        } else if (current.length + separator.length + line.length <= EMBED_LIMITS.fieldValue) {
+            current += separator + line;
+        } else {
+            values.push(current);
+            current = line;
+        }
+    }
+    if (current.length > 0) {
+        values.push(current);
+    }
+
+    return values.map((value, index) => ({
+        name: truncate(index === 0 ? `🗓️ **${dayLabel}**` : `🗓️ **${dayLabel}** (suite)`, EMBED_LIMITS.fieldName),
+        value,
+    }));
+}
+
+// Groups fields into embeds respecting both the fields count and the total characters limits.
+function packFieldsIntoEmbeds(fields: readonly EmbedField[]): EmbedField[][] {
+    // Reserve room for the title in the total characters budget.
+    const budget = EMBED_LIMITS.totalChars - EMBED_LIMITS.title;
+    const embeds: EmbedField[][] = [];
+    let current: EmbedField[] = [];
+    let currentSize = 0;
+
+    for (const field of fields) {
+        const size = field.name.length + field.value.length;
+        if (current.length > 0 && (current.length >= EMBED_LIMITS.fieldsPerEmbed || currentSize + size > budget)) {
+            embeds.push(current);
+            current = [];
+            currentSize = 0;
+        }
+        current.push(field);
+        currentSize += size;
+    }
+    if (current.length > 0) {
+        embeds.push(current);
+    }
+    return embeds;
+}
+
+function groupEventsByDay(events: readonly ical.VEvent[]): EmbedField[] {
     const byDay = new Map<string, ical.VEvent[]>();
 
     for (const event of events) {
@@ -108,13 +175,9 @@ function groupEventsByDay(
         byDay.get(dayKey)!.push(event);
     }
 
-    return Array.from(byDay.values()).map((dayEvents) => {
-        const dayLabel = formatDayLabel(dayEvents[0].start);
-        return {
-            name: `🗓️ **${dayLabel}**`,
-            value: dayEvents.map(eventToLine).join("\n\n"),
-        };
-    });
+    return Array.from(byDay.values()).flatMap((dayEvents) =>
+        buildDayFields(formatDayLabel(dayEvents[0].start), dayEvents.map(eventToLine)),
+    );
 }
 
 function formatDayLabel(date: Date): string {
@@ -140,12 +203,4 @@ function eventToLine(event: ical.VEvent): string {
     const summary = event.summary ?? "Sans titre";
 
     return `**${summary}** : ${description}\n<t:${startTs}:t> - <t:${endTs}:t> en __${location}__`;
-}
-
-function chunk<T>(items: readonly T[], size: number): T[][] {
-    const result: T[][] = [];
-    for (let i = 0; i < items.length; i += size) {
-        result.push(items.slice(i, i + size));
-    }
-    return result;
 }
