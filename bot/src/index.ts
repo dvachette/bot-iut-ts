@@ -7,6 +7,7 @@ import { deployCommands } from "./deploy-commands";
 import cron from "node-cron"
 import { canRunCommand } from "./util/perm";
 import { sendTimetables } from "./util/daily_task";
+import { watchAllGuilds } from "./util/changeWatcher";
 import { handleGroupSelect } from "./util/groupSelect";
 import { generateDefaultGuildData } from "./util/guildData";
 import { startInternalServer } from "./internalServer";
@@ -142,5 +143,13 @@ cron.schedule('50 17 * * 0', async () => {
         }
     }
 });
+
+if (cron.validate(config.WATCH_CRON)) {
+    cron.schedule(config.WATCH_CRON, async () => {
+        await watchAllGuilds(client.guilds.cache.map((guild) => guild.id));
+    }, { timezone: "Europe/Paris" });
+} else {
+    logger.error(`Invalid WATCH_CRON expression "${config.WATCH_CRON}", timetable change detection disabled.`);
+}
 
 export { client };

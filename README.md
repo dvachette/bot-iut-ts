@@ -72,6 +72,11 @@ Permet d'uploader un fichier d'emploi du temps pour un groupe spécifique. Le fi
 
 Envoie un message avec un menu déroulant permettant aux utilisateurs de sélectionner leur groupe. Le bot attribuera automatiquement le rôle correspondant au groupe sélectionné.
 
+### Détection des changements d'emploi du temps
+Le bot peut prévenir chaque groupe quand son emploi du temps change (cours ajouté, annulé, déplacé, changement de salle ou d'enseignant). Cette option s'active dans l'onglet **Paramètres** de l'interface web (`/config gui`), où l'on règle aussi la période surveillée (7 jours par défaut) et la mention du rôle du groupe.
+
+Les emplois du temps sont vérifiés toutes les 30 minutes entre 7h et 21h30 (heure de Paris). Les changements sont postés dans le salon du groupe. La fréquence peut être modifiée avec la variable d'environnement optionnelle `WATCH_CRON` (expression cron).
+
 ### Selecteurs de groupe
 Le bot utilise des sélecteurs pour déterminer quels utilisateurs doivent recevoir un rôle spécifique. Les sélecteurs doivent être au format suivant : 
 ```
