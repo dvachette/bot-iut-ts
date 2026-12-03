@@ -1,6 +1,5 @@
 import { CommandInteractionOptionResolver, SlashCommandBuilder, ChatInputCommandInteraction, InteractionResponse, MessageFlags } from "discord.js";
 import * as fs from "fs";
-import { logger } from "../logger";
 import { send } from "../util/send";
 import { getGuildDataPath } from "../util/guildData";
 import { writeAtomic } from "../util/files";
@@ -74,7 +73,6 @@ export async function execute(interaction: ChatInputCommandInteraction) {
     const message = options.getString("message");
     const channel = options.getChannel("channel");
 
-    logger.info(`Received broadcast command: action=${action}, group=${group}, message=${message}, channel=${channel ? channel.id : "none"}`);
 
     if (!action) {
         return interaction.reply({ content: "Veuillez spécifier une action.", flags: MessageFlags.Ephemeral });

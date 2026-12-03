@@ -1,7 +1,9 @@
 import express from "express";
 import { commands } from "./commands";
 import { config } from "./config";
-import { logger } from "./logger";
+import { moduleLogger } from "./logger";
+
+const log = moduleLogger("internal");
 import { client } from "./client";
 import { watchGuild } from "./util/changeWatcher";
 import { fetchCourseEvents } from "./sources";
@@ -35,16 +37,19 @@ app.post("/internal/watch", async (req, res) => {
         return res.status(400).json({ error: "unknown guildId" });
     }
     try {
-        const results = await watchGuild(guildId, fetchCourseEvents);
-        res.json({ enabled: results !== null, results: results ?? [] });
+        const outcome = await watchGuild(guildId, fetchCourseEvents, { force: true });
+        if (outcome.status === "busy") {
+            return res.status(409).json({ error: "Une vérification est déjà en cours pour ce serveur." });
+        }
+        res.json({ enabled: outcome.status === "done", results: outcome.status === "done" ? outcome.results : [] });
     } catch (error) {
-        logger.error(`Manual change watch failed for guild ${guildId}: ${error}`);
+        log.error("Manual change watch failed", { guild: guildId, error });
         res.status(500).json({ error: String(error) });
     }
 });
 
 export function startInternalServer(): void {
     app.listen(config.INTERNAL_PORT, () => {
-        logger.info(`Internal server listening on port ${config.INTERNAL_PORT}`);
+        log.info("Internal server listening", { port: config.INTERNAL_PORT });
     });
 }

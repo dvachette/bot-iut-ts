@@ -1,6 +1,8 @@
 import { ChatInputCommandInteraction, CommandInteraction, SlashCommandBuilder } from "discord.js";
 import { sendTimetables } from "../util/daily_task";
-import { logger } from "../logger";
+import { moduleLogger } from "../logger";
+
+const log = moduleLogger("command");
 import { parseIsoDate, nextMondayInParis } from "../util/dateSet";
 
 export const data = new SlashCommandBuilder()
@@ -41,6 +43,6 @@ export async function execute(interaction: ChatInputCommandInteraction) {
         await interaction.editReply("✅ Terminé.");
     } catch (err) {
         await interaction.editReply("❌ Erreur.");
-        logger.error(`Failed to send timetables for guild ${guildId}: ${err}`);
+        log.error("Timetable command failed", { guild: guildId, error: err });
     }
 }

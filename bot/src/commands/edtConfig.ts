@@ -5,7 +5,9 @@ import {
     MessageFlags,
 } from "discord.js";
 import YAML from "yaml";
-import { logger } from "../logger";
+import { moduleLogger } from "../logger";
+
+const log = moduleLogger("command");
 import { getGuildDataPath } from "../util/guildData";
 import { validateEdtConfig, type EdtConfig } from "#/edtConfig";
 import { writeAtomic } from "../util/files";
@@ -50,7 +52,7 @@ export async function execute(interaction: ChatInputCommandInteraction<CacheType
         }
         rawContent = await response.text();
     } catch (error) {
-        logger.error(`Failed to fetch attachment for edt-config upload: ${error}`);
+        log.warn("edt.yaml attachment download failed", { guild: interaction.guildId ?? undefined, error });
         await interaction.editReply("❌ Échec du téléchargement du fichier.");
         return;
     }
@@ -85,12 +87,12 @@ export async function execute(interaction: ChatInputCommandInteraction<CacheType
     try {
         writeAtomic(destPath, rawContent);
     } catch (error) {
-        logger.error(`Failed to write edt.yaml for guild ${guildId}: ${error}`);
+        log.error("edt.yaml write failed", { guild: guildId, error });
         await interaction.editReply("❌ Échec de l'écriture du fichier de configuration.");
         return;
     }
 
     const groupCount = Object.keys((parsed as EdtConfig).groups).length;
-    logger.info(`edt.yaml updated for guild ${guildId} by user ${interaction.user.id} (${groupCount} groups)`);
+    log.info("edt.yaml uploaded", { guild: guildId, user: interaction.user.id, groups: groupCount });
     await interaction.editReply(`✅ Configuration mise à jour (${groupCount} groupe(s)).`);
 }

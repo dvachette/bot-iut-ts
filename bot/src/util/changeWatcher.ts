@@ -5,18 +5,19 @@ import { getGuildConfig } from "#/guildData";
 import { getEdtGroups } from "./getGroups";
 import { addDays, toParisIsoDate } from "./timetable";
 import { fetchCourseEvents } from "../sources";
-import { countEventsInRange, deserializeSnapshot, diffSnapshots, serializeSnapshot, type EventChange, type TimetableSnapshot } from "./eventDiff";
+import { countEventsInRange, deserializeSnapshot, diffSnapshots, serializeSnapshot, type EventChange, type StoredSnapshot } from "./eventDiff";
 import { buildEmbeds, splitLinesIntoFields, toUnixSeconds, type EmbedField } from "./embeds";
 import { sendMessage } from "./send";
 import { writeAtomic } from "./files";
-import { logger } from "../logger";
+import { moduleLogger } from "../logger";
+
+const log = moduleLogger("watch");
 
 // An empty calendar replacing a non-empty one is accepted only after this many consecutive polls:
 // ADE sometimes serves empty files, and trusting them would report every course as cancelled.
 const EMPTY_RESULTS_BEFORE_TRUST = 3;
 const CHANGE_COLOR = 0xdd6b20;
 
-type StoredSnapshot = TimetableSnapshot & { readonly url: string };
 type EventsFetcher = (template: string, from: string, to: string) => Promise<CourseEvent[]>;
 
 const emptyStreaks = new Map<string, number>();
@@ -37,7 +38,7 @@ function readSnapshot(guildId: string, group: string): StoredSnapshot | null {
     try {
         return deserializeSnapshot(fs.readFileSync(filePath, "utf-8"));
     } catch (error) {
-        logger.warn(`Ignoring unreadable snapshot ${filePath}: ${error}`);
+        log.warn("Ignoring unreadable snapshot", { file: filePath, error });
         return null;
     }
 }
@@ -99,22 +100,28 @@ export function buildChangeEmbeds(group: string, changes: readonly EventChange[]
     return buildEmbeds(`⚠️ Changement d'emploi du temps — groupe ${group}`, fields, CHANGE_COLOR);
 }
 
-async function notifyChanges(channelId: string, roleId: string | null, group: string, changes: readonly EventChange[]): Promise<void> {
+// Returns false when at least one message could not be posted (missing channel or permission).
+async function notifyChanges(channelId: string, roleId: string | null, group: string, changes: readonly EventChange[]): Promise<boolean> {
     const embeds = buildChangeEmbeds(group, changes);
+    let allSent = true;
     for (const [index, embed] of embeds.entries()) {
         const mention = index === 0 && roleId !== null;
-        await sendMessage(channelId, {
+        const sent = await sendMessage(channelId, {
             content: mention ? `<@&${roleId}>` : undefined,
             embeds: [embed],
             allowedMentions: { roles: mention ? [roleId] : [] },
         });
+        allSent &&= sent;
     }
+    return allSent;
 }
 
 export interface GroupWatchResult {
     readonly group: string;
     readonly outcome: "baseline" | "unchanged" | "changed" | "download-failed" | "empty-ignored" | "error";
     readonly changes: number;
+    // For "changed": whether the notification could be posted in the group's channel.
+    readonly notified?: boolean;
 }
 
 async function watchGroup(
@@ -130,15 +137,15 @@ async function watchGroup(
     try {
         events = await fetchEvents(entry.edturl, window.from, window.to);
     } catch (error) {
-        logger.warn(`Change watch: download failed for group ${group} (guild ${guildId}), keeping previous snapshot: ${error}`);
+        log.warn("Download failed, previous snapshot kept", { guild: guildId, group, error });
         return { group, outcome: "download-failed", changes: 0 };
     }
 
-    const next: StoredSnapshot = { url: entry.edturl, ...window, events };
+    const next: StoredSnapshot = { url: entry.edturl, checkedAt: now.toISOString(), ...window, events };
     const previous = readSnapshot(guildId, group);
     if (previous === null || previous.url !== entry.edturl) {
         writeSnapshot(guildId, group, next);
-        logger.info(`Change watch: baseline stored for group ${group} (guild ${guildId}), ${events.length} event(s).`);
+        log.info("Baseline stored", { guild: guildId, group, events: events.length });
         return { group, outcome: "baseline", changes: 0 };
     }
 
@@ -147,7 +154,7 @@ async function watchGroup(
         const streak = (emptyStreaks.get(streakKey) ?? 0) + 1;
         emptyStreaks.set(streakKey, streak);
         if (streak < EMPTY_RESULTS_BEFORE_TRUST) {
-            logger.warn(`Change watch: empty calendar for group ${group} (guild ${guildId}), ignored (${streak}/${EMPTY_RESULTS_BEFORE_TRUST}).`);
+            log.warn("Empty calendar ignored", { guild: guildId, group, attempt: `${streak}/${EMPTY_RESULTS_BEFORE_TRUST}` });
             return { group, outcome: "empty-ignored", changes: 0 };
         }
     }
@@ -156,35 +163,90 @@ async function watchGroup(
     const changes = diffSnapshots(previous, next, now);
     writeSnapshot(guildId, group, next);
     if (changes.length === 0) {
+        log.debug("No change", { guild: guildId, group, events: events.length });
         return { group, outcome: "unchanged", changes: 0 };
     }
 
-    logger.info(`Change watch: ${changes.length} change(s) for group ${group} (guild ${guildId}).`);
-    await notifyChanges(entry.channel, mentionRole ? entry.role : null, group, changes);
-    return { group, outcome: "changed", changes: changes.length };
+    log.info("Changes detected", {
+        guild: guildId,
+        group,
+        added: changes.filter((c) => c.kind === "added").length,
+        removed: changes.filter((c) => c.kind === "removed").length,
+        modified: changes.filter((c) => c.kind === "modified").length,
+    });
+    const notified = await notifyChanges(entry.channel, mentionRole ? entry.role : null, group, changes);
+    if (!notified) {
+        log.error("Changes detected but not posted: check the channel and the bot permissions", { guild: guildId, group, channel: entry.channel });
+    }
+    return { group, outcome: "changed", changes: changes.length, notified };
 }
 
-// Returns what happened for each group, or null when detection is disabled for the guild.
-export async function watchGuild(guildId: string, fetchEvents: EventsFetcher, now: Date = new Date()): Promise<GroupWatchResult[] | null> {
-    const settings = getGuildConfig(guildId);
-    if (!settings.watchChanges) {
-        return null;
-    }
-    const groups = getEdtGroups(guildId);
-    const from = toParisIsoDate(now);
-    const window = { from, to: addDays(from, settings.watchHorizonDays - 1) };
+export type GuildWatchResult =
+    | { readonly status: "disabled" }
+    | { readonly status: "busy" }
+    | { readonly status: "done"; readonly results: readonly GroupWatchResult[] };
 
-    const results: GroupWatchResult[] = [];
-    for (const group of Object.keys(groups)) {
-        try {
-            results.push(await watchGroup(guildId, group, groups[group], window, settings.watchMentionRole, fetchEvents, now));
-        } catch (error) {
-            logger.error(`Change watch failed for group ${group} (guild ${guildId}): ${error}`);
-            results.push({ group, outcome: "error", changes: 0 });
-        }
+// Guilds being checked right now: a manual run and the cron must not notify the same changes twice.
+const guildsInProgress = new Set<string>();
+
+// Checks every group of a guild. `force` runs even when automatic detection is disabled in the settings.
+export async function watchGuild(
+    guildId: string,
+    fetchEvents: EventsFetcher,
+    options: { readonly now?: Date; readonly force?: boolean } = {},
+): Promise<GuildWatchResult> {
+    const now = options.now ?? new Date();
+    const settings = getGuildConfig(guildId);
+    if (!settings.watchChanges && options.force !== true) {
+        return { status: "disabled" };
     }
-    removeStaleSnapshots(guildId, new Set(Object.keys(groups)));
-    return results;
+    if (guildsInProgress.has(guildId)) {
+        return { status: "busy" };
+    }
+    guildsInProgress.add(guildId);
+    try {
+        const groups = getEdtGroups(guildId);
+        const from = toParisIsoDate(now);
+        const window = { from, to: addDays(from, settings.watchHorizonDays - 1) };
+
+        const results: GroupWatchResult[] = [];
+        for (const group of Object.keys(groups)) {
+            try {
+                results.push(await watchGroup(guildId, group, groups[group], window, settings.watchMentionRole, fetchEvents, now));
+            } catch (error) {
+                log.error("Group check failed", { guild: guildId, group, error });
+                results.push({ group, outcome: "error", changes: 0 });
+            }
+        }
+        removeStaleSnapshots(guildId, new Set(Object.keys(groups)));
+        return { status: "done", results };
+    } finally {
+        guildsInProgress.delete(guildId);
+    }
+}
+
+export interface GroupWatchStatus {
+    readonly group: string;
+    readonly source: "ADE" | "bac à sable";
+    readonly checkedAt: Date | null;
+    readonly events: number | null;
+    readonly window: { readonly from: string; readonly to: string } | null;
+}
+
+// Last known state of each group, for diagnostics.
+export function getWatchStatus(guildId: string): GroupWatchStatus[] {
+    const groups = getEdtGroups(guildId);
+    return Object.keys(groups).map((group) => {
+        const snapshot = readSnapshot(guildId, group);
+        const upToDate = snapshot !== null && snapshot.url === groups[group].edturl;
+        return {
+            group,
+            source: groups[group].edturl.startsWith("sandbox://") ? "bac à sable" : "ADE",
+            checkedAt: upToDate && snapshot.checkedAt !== undefined ? new Date(snapshot.checkedAt) : null,
+            events: upToDate ? snapshot.events.length : null,
+            window: upToDate ? { from: snapshot.from, to: snapshot.to } : null,
+        };
+    });
 }
 
 let running = false;
@@ -192,7 +254,7 @@ let running = false;
 // Polls every guild once. Identical URLs (same group on several servers) are downloaded only once per run.
 export async function watchAllGuilds(guildIds: readonly string[]): Promise<void> {
     if (running) {
-        logger.warn("Change watch: previous run still in progress, skipping.");
+        log.warn("Previous run still in progress, skipping");
         return;
     }
     running = true;
@@ -208,14 +270,24 @@ export async function watchAllGuilds(guildIds: readonly string[]): Promise<void>
         return pending;
     };
 
+    const startedAt = Date.now();
+    const totals = { guilds: 0, groups: 0, changes: 0, failures: 0 };
     try {
         for (const guildId of guildIds) {
             try {
-                await watchGuild(guildId, fetchOnce);
+                const outcome = await watchGuild(guildId, fetchOnce);
+                if (outcome.status !== "done") {
+                    continue;
+                }
+                totals.guilds += 1;
+                totals.groups += outcome.results.length;
+                totals.changes += outcome.results.reduce((sum, result) => sum + result.changes, 0);
+                totals.failures += outcome.results.filter((result) => result.outcome === "download-failed" || result.outcome === "error" || result.notified === false).length;
             } catch (error) {
-                logger.error(`Change watch failed for guild ${guildId}: ${error}`);
+                log.error("Guild check failed", { guild: guildId, error });
             }
         }
+        log.info("Run finished", { ...totals, durationMs: Date.now() - startedAt });
     } finally {
         running = false;
     }

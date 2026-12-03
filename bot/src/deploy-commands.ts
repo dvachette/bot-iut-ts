@@ -1,4 +1,6 @@
-import { logger } from "./logger";
+import { moduleLogger } from "./logger";
+
+const log = moduleLogger("deploy");
 import { REST, Routes, RESTGetAPIApplicationCommandsResult } from "discord.js";
 import { config } from "./config";
 import { commands } from "./commands";
@@ -20,11 +22,11 @@ export async function removeGlobalCommands(): Promise<void> {
     ) as RESTGetAPIApplicationCommandsResult;
 
     for (const command of globalCommands) {
-      logger.info(`Unregistering global command: ${command.name}`);
+      log.info("Global command removed", { command: command.name });
       await rest.delete(Routes.applicationCommand(config.DISCORD_CLIENT_ID, command.id));
     }
   } catch (error) {
-    logger.error(`Error while unregistering global commands: ${error}`);
+    log.error("Global commands cleanup failed", { error });
   }
 }
 

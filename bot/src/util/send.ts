@@ -1,17 +1,19 @@
 import { EmbedBuilder, type MessageCreateOptions, type SendableChannels } from "discord.js";
 import { client } from "../client";
-import { logger } from "../logger";
+import { moduleLogger } from "../logger";
+
+const log = moduleLogger("discord");
 
 const MAX_MESSAGE_LENGTH = 2000;
 
 function resolveSendableChannel(channelID: string): SendableChannels | null {
     const channel = client.channels.cache.get(channelID);
     if (!channel) {
-        logger.error(`Channel with ID ${channelID} not found.`);
+        log.warn("Channel not found", { channel: channelID });
         return null;
     }
     if (!channel.isSendable()) {
-        logger.error(`Channel ${channelID} does not accept messages.`);
+        log.warn("Channel does not accept messages", { channel: channelID });
         return null;
     }
     return channel;
@@ -20,7 +22,7 @@ function resolveSendableChannel(channelID: string): SendableChannels | null {
 // Never throws: failures are logged so that one unreachable channel cannot crash the bot.
 export async function send(channelID: string, message: string): Promise<boolean> {
     if (!message || message.length === 0) {
-        logger.error(`Message is empty, not sending to channel ${channelID}.`);
+        log.warn("Empty message not sent", { channel: channelID });
         return false;
     }
     const channel = resolveSendableChannel(channelID);
@@ -33,10 +35,10 @@ export async function send(channelID: string, message: string): Promise<boolean>
         for (const chunk of chunks) {
             await channel.send(chunk);
         }
-        logger.info(`Message sent to channel ${channelID} in ${chunks.length} part(s).`);
+        log.debug("Message sent", { channel: channelID, parts: chunks.length });
         return true;
     } catch (error) {
-        logger.error(`Failed to send message to channel ${channelID}: ${error}`);
+        log.error("Message not sent", { channel: channelID, error });
         return false;
     }
 }
@@ -49,10 +51,10 @@ export async function sendMessage(channelID: string, options: MessageCreateOptio
     }
     try {
         await channel.send(options);
-        logger.info(`Message sent to channel ${channelID}.`);
+        log.debug("Message sent", { channel: channelID });
         return true;
     } catch (error) {
-        logger.error(`Failed to send message to channel ${channelID}: ${error}`);
+        log.error("Message not sent", { channel: channelID, error });
         return false;
     }
 }
