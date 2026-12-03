@@ -13,6 +13,7 @@ const DEFAULT_CONTENT: Readonly<Record<ResourceType, string>> = {
     config: JSON.stringify(DEFAULT_GUILD_SETTINGS, null, 4),
     timetables: "groups: {}\n",
     rooms: JSON.stringify({}, null, 4),
+    subscriptions: JSON.stringify({}, null, 4),
 };
 
 export function generateDefaultGuildData(guildId: string): void {

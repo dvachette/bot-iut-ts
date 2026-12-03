@@ -151,7 +151,7 @@ cron.schedule("0 18 * * 0-4", async () => {
     const tomorrow = tomorrowInParis();
     for (const guild of client.guilds.cache.values()) {
         try {
-            await sendTimetables("day", tomorrow, guild.id);
+            await sendTimetables("day", tomorrow, guild.id, { notifySubscribers: true });
         } catch (error) {
             log.error("Daily timetable failed", { guild: guild.id, error });
         }
@@ -163,7 +163,7 @@ cron.schedule("50 17 * * 0", async () => {
     const monday = nextMondayInParis();
     for (const guild of client.guilds.cache.values()) {
         try {
-            await sendTimetables("week", monday, guild.id);
+            await sendTimetables("week", monday, guild.id, { notifySubscribers: true });
         } catch (error) {
             log.error("Weekly timetable failed", { guild: guild.id, error });
         }

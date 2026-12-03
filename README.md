@@ -82,6 +82,19 @@ Les réponses ne sont visibles que par l'utilisateur qui lance la commande. Les 
 
 Comme toute commande, `/salle` n'est utilisable par défaut que par les administrateurs : pour l'ouvrir à tous les membres, accordez-la au rôle `@everyone` dans l'onglet **Permissions**.
 
+#### `/abonnement`
+Reçoit l'emploi du temps de son groupe en message privé.
+
+- `/abonnement activer [groupe] [quotidien] [hebdomadaire] [changements]` : s'abonne au groupe indiqué ou, à défaut, aux groupes correspondant à ses rôles. Par défaut, on reçoit les trois envois : l'emploi du temps du lendemain (18h, du dimanche au jeudi), celui de la semaine suivante (dimanche 17h50) et les alertes de changement. Un message privé de confirmation est envoyé ; si les messages privés sont fermés, l'abonnement est refusé.
+- `/abonnement desactiver [groupe]` : se désabonne d'un groupe, ou de tous.
+- `/abonnement statut` : affiche son abonnement.
+
+Seuls les envois automatiques partent en message privé : `/send_edt_day` et `/send_edt_week` ne postent que dans les salons. Les alertes de changement nécessitent la détection activée (voir ci-dessous). Pour ouvrir la commande à tous les membres, accordez `/abonnement` au rôle `@everyone` dans l'onglet **Permissions**.
+
+#### `/detection`
+- `/detection lancer` : vérifie immédiatement les emplois du temps de tous les groupes, même si la détection automatique est désactivée, et détaille le résultat de chaque groupe.
+- `/detection statut` : affiche les réglages et la dernière vérification de chaque groupe.
+
 ### Détection des changements d'emploi du temps
 Le bot peut prévenir chaque groupe quand son emploi du temps change (cours ajouté, annulé, déplacé, changement de salle ou d'enseignant). Cette option s'active dans l'onglet **Paramètres** de l'interface web (`/config gui`), où l'on règle aussi la période surveillée (7 jours par défaut) et la mention du rôle du groupe.
 

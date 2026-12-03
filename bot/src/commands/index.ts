@@ -10,6 +10,7 @@ import * as edt_config from "./edtConfig"
 import * as config from "./configCommand"
 import * as salle from "./salle"
 import * as detection from "./detection"
+import * as abonnement from "./abonnement"
 
 export const commands = {
   ping,
@@ -23,6 +24,7 @@ export const commands = {
   edt_config,
   config,
   salle,
-  detection
+  detection,
+  abonnement
 };
 
