@@ -31,15 +31,13 @@ Envoie l'emploi du temps du jour spécifié dans le channel où la commande est 
 Envoie l'emploi du temps de la semaine spécifiée dans le channel où la commande est exécutée. La date doit être au format `YYYY-MM-DD`. Si la date n'est pas spécifiée, l'emploi du temps de la semaine suivante sera envoyé.
 
 #### `/broadcast`
-`/broadcast <subcommand> <...args>`
-
-- `/broadcast send <group> <message>` : Envoie un message à tous les channels configurés pour le groupe spécifié.
-- `/broadcast list` : Liste tous les groupes configurés pour le broadcast.
-- `/broadcast add <group> <channel>` : Ajoute un channel pour le groupe spécifié.
-- `/broadcast remove <group> <channel>` : Supprime un channel pour le groupe spécifié.
-- `/broadcast delete <group>` : Supprime le groupe spécifié et tous les channels associés.
-- `/broadcast create <group>` : Crée un nouveau groupe pour le broadcast.
-- `/broadcast help` : Affiche l'aide pour la commande broadcast.
+Sous-commandes (le nom du groupe est autocomplété, réponses visibles uniquement par vous) :
+- `/broadcast send <groupe> <message>` : envoie un message dans tous les salons du groupe et indique les salons en échec.
+- `/broadcast create <groupe>` : crée un groupe vide.
+- `/broadcast delete <groupe>` : supprime le groupe.
+- `/broadcast list [groupe]` : liste les groupes, ou les salons d'un groupe.
+- `/broadcast add <groupe> <salon>` : ajoute un salon textuel ou d'annonce au groupe.
+- `/broadcast remove <groupe> <salon>` : retire un salon du groupe.
 
 #### `/config gui`
 `/config gui`

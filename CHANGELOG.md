@@ -14,6 +14,9 @@ Le bot surveille maintenant les emplois du temps et prévient chaque groupe dans
 - `/detection lancer` : vérifie tout de suite les emplois du temps de tous les groupes, même si la détection automatique est désactivée, et détaille le résultat groupe par groupe (référence enregistrée, aucun changement, changements postés, calendrier injoignable, ou changements détectés mais non postés faute de salon ou de permission).
 - `/detection statut` : affiche les réglages et la date de dernière vérification de chaque groupe.
 
+**`/broadcast` en sous-commandes**
+`/broadcast send | create | delete | list | add | remove`, avec autocomplétion du nom de groupe et sélection du salon dans une liste. Les réponses ne sont visibles que par vous. L'ancienne option `action` disparaît.
+
 **Emploi du temps des salles**
 - `/salle edt <nom> [date] [semaine]` : l'emploi du temps d'une salle, avec autocomplétion du nom.
 - `/salle libres [heure] [date]` : les salles libres maintenant ou à l'heure choisie, et jusqu'à quand.

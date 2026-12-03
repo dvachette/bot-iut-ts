@@ -1,203 +1,213 @@
-import { CommandInteractionOptionResolver, SlashCommandBuilder, ChatInputCommandInteraction, InteractionResponse, MessageFlags } from "discord.js";
+import {
+    ChannelType,
+    MessageFlags,
+    SlashCommandBuilder,
+    type AutocompleteInteraction,
+    type ChatInputCommandInteraction,
+    type CacheType,
+    type SlashCommandStringOption,
+} from "discord.js";
 import * as fs from "fs";
 import { send } from "../util/send";
 import { getGuildDataPath } from "../util/guildData";
 import { writeAtomic } from "../util/files";
+import { truncate } from "../util/embeds";
 
-interface BroadcastGroup {
-    [groupName: string]: string[];
+// Broadcast group name -> channel ids
+type BroadcastGroups = Record<string, string[]>;
+
+const MAX_GROUP_NAME_LENGTH = 50;
+const MAX_REPLY_LENGTH = 2000;
+const AUTOCOMPLETE_LIMIT = 25;
+const BROADCAST_CHANNEL_TYPES = [ChannelType.GuildText, ChannelType.GuildAnnouncement] as const;
+
+function readGroups(guildId: string): BroadcastGroups {
+    const filePath = getGuildDataPath(guildId, "groups");
+    if (!fs.existsSync(filePath)) {
+        return {};
+    }
+    return JSON.parse(fs.readFileSync(filePath, "utf-8")) as BroadcastGroups;
 }
 
-function readGroups(guildId: string): BroadcastGroup {
-    return JSON.parse(fs.readFileSync(getGuildDataPath(guildId, "groups"), "utf-8"));
-}
-
-function writeGroups(groups: BroadcastGroup, guildId: string): void {
+function writeGroups(groups: BroadcastGroups, guildId: string): void {
     writeAtomic(getGuildDataPath(guildId, "groups"), JSON.stringify(groups, null, 4));
 }
 
-/*
-        /broadcast send <group> <message> - Send a message to all channels in a group
-        /broadcast create <group> - Create a new broadcast group
-        /broadcast delete <group> - Delete a broadcast group
-        /broadcast list - List all broadcast groups
-        /broadcast list <group> - List all channels in a specific broadcast group
-        /broadcast add <group> <channel_id> - Add a channel to a broadcast group
-        /broadcast remove <group> <channel_id> - Remove a channel from a broadcast group
-        /broadcast help - Show this help message
-        /broadcast - Show this help message
-*/
+const groupOption = (description: string) => (option: SlashCommandStringOption) =>
+    option.setName("groupe").setDescription(description).setRequired(true).setAutocomplete(true);
 
 export const data = new SlashCommandBuilder()
     .setName("broadcast")
-    .setDescription("Broadcast a message to a specific group of channels.")
-    .addStringOption(option =>
-        option.setName("action")
-            .setDescription("L'action à réaliser")
-            .setRequired(true)
-            .addChoices(
-                { name: "send", value: "send" },
-                { name: "create", value: "create" },
-                { name: "list", value: "list" },
-                { name: "add", value: "add" },
-                { name: "remove", value: "remove" },
-                { name: "delete", value: "delete" },
-                { name: "help", value: "help" }
-            )
+    .setDescription("Diffuse des messages dans des groupes de salons")
+    .addSubcommand((sub) =>
+        sub
+            .setName("send")
+            .setDescription("Envoie un message dans tous les salons d'un groupe")
+            .addStringOption(groupOption("Groupe de diffusion"))
+            .addStringOption((option) =>
+                option.setName("message").setDescription("Message à envoyer").setRequired(true).setMaxLength(2000),
+            ),
     )
-    .addStringOption(option =>
-        option.setName("group")
-            .setDescription("Le groupe visé")
-            .setRequired(false)
+    .addSubcommand((sub) =>
+        sub
+            .setName("create")
+            .setDescription("Crée un groupe de diffusion vide")
+            .addStringOption((option) =>
+                option.setName("groupe").setDescription("Nom du nouveau groupe").setRequired(true).setMaxLength(MAX_GROUP_NAME_LENGTH),
+            ),
     )
-    .addStringOption(option =>
-        option.setName("message")
-            .setDescription("Le message à envoyer")
-            .setRequired(false)
+    .addSubcommand((sub) =>
+        sub
+            .setName("delete")
+            .setDescription("Supprime un groupe de diffusion")
+            .addStringOption(groupOption("Groupe à supprimer")),
     )
-    .addChannelOption(option =>
-        option.setName("channel")
-            .setDescription("Le channel à ajouter ou supprimer")
-            .setRequired(false)
+    .addSubcommand((sub) =>
+        sub
+            .setName("list")
+            .setDescription("Liste les groupes de diffusion, ou les salons d'un groupe")
+            .addStringOption((option) =>
+                option.setName("groupe").setDescription("Groupe dont lister les salons").setAutocomplete(true),
+            ),
+    )
+    .addSubcommand((sub) =>
+        sub
+            .setName("add")
+            .setDescription("Ajoute un salon à un groupe de diffusion")
+            .addStringOption(groupOption("Groupe de diffusion"))
+            .addChannelOption((option) =>
+                option.setName("salon").setDescription("Salon à ajouter").setRequired(true).addChannelTypes(...BROADCAST_CHANNEL_TYPES),
+            ),
+    )
+    .addSubcommand((sub) =>
+        sub
+            .setName("remove")
+            .setDescription("Retire un salon d'un groupe de diffusion")
+            .addStringOption(groupOption("Groupe de diffusion"))
+            .addChannelOption((option) =>
+                option.setName("salon").setDescription("Salon à retirer").setRequired(true).addChannelTypes(...BROADCAST_CHANNEL_TYPES),
+            ),
     );
 
-
-export async function execute(interaction: ChatInputCommandInteraction) {
-    if (!interaction.guildId) {
-        return interaction.reply({ content: "Vous n'etes pas dans un serveur.", flags: ["Ephemeral"] })
-    }
-    const guildId = interaction.guildId;
-    const options = interaction.options as CommandInteractionOptionResolver;
-    const action = options.getString("action");
-    const group = options.getString("group");
-    const message = options.getString("message");
-    const channel = options.getChannel("channel");
-
-
-    if (!action) {
-        return interaction.reply({ content: "Veuillez spécifier une action.", flags: MessageFlags.Ephemeral });
-    }
-
-    let groups: BroadcastGroup;
-
-    try {
-        groups = readGroups(guildId);
-    } catch (error) {
-        return interaction.reply("Erreur lors de la lecture des groupes. Veuillez réessayer plus tard.");
-    }
-
-    switch (action) {
-        case "send":
-            if (!group || !message) {
-                return interaction.reply("Veuillez spécifier un groupe et un message.");
-            }
-            if (!groups[group]) {
-                return interaction.reply(`Le groupe "${group}" n'existe pas.`);
-            }
-            const channels = groups[group];
-            if (channels.length === 0) {
-                return interaction.reply(`Le groupe "${group}" ne contient aucun channel.`);
-            }
-            await interaction.deferReply();
-            const failedChannels: string[] = [];
-            for (const channelId of channels) {
-                if (!(await send(channelId, message))) {
-                    failedChannels.push(channelId);
-                }
-            }
-            if (failedChannels.length > 0) {
-                return interaction.editReply(
-                    `Message envoyé, sauf dans ${failedChannels.length} channel(s) : ${failedChannels.map((id) => `<#${id}>`).join(", ")}.`,
-                );
-            }
-            return interaction.editReply(`Message envoyé à tous les channels du groupe "${group}".`);
-        case "create":
-            if (!group) {
-                return interaction.reply("Veuillez spécifier un nom de groupe.");
-            }
-            if (groups[group]) {
-                return interaction.reply(`Le groupe "${group}" existe déjà.`);
-            }
-            groups[group] = [];
-            try {
-                writeGroups(groups, guildId);
-            } catch (error) {
-                return interaction.reply("Erreur lors de la création du groupe. Veuillez réessayer plus tard.");
-            }
-            return interaction.reply(`Groupe "${group}" créé avec succès.`);
-        case "list":
-            if (group) {
-                if (!groups[group]) {
-                    return interaction.reply(`Le groupe "${group}" n'existe pas.`);
-                }
-                return interaction.reply(`Channels dans le groupe "${group}":\n - ${groups[group].join("\n - ")}`);
-            }
-            const groupList = Object.keys(groups).length ? Object.keys(groups).join(", ") : "Aucun groupe disponible.";
-            return interaction.reply(`Groupes disponibles : ${groupList}`);
-        case "add":
-            if (!group || !channel) {
-                return interaction.reply("Veuillez spécifier un groupe et un channel.");
-            }
-            if (!groups[group]) {
-                return interaction.reply(`Le groupe "${group}" n'existe pas.`);
-            }
-            if (groups[group].includes(channel.id)) {
-                return interaction.reply(`Le channel ${channel.name} est déjà dans le groupe "${group}".`);
-            }
-            groups[group].push(channel.id);
-            try {
-                writeGroups(groups, guildId);
-            } catch (error) {
-                return interaction.reply("Erreur lors de l'ajout du channel. Veuillez réessayer plus tard.");
-            }
-            return interaction.reply(`Channel ${channel.name} ajouté au groupe "${group}".`);
-        case "remove":
-            if (!group || !channel) {
-                return interaction.reply("Veuillez spécifier un groupe et un channel.");
-            }
-            if (!groups[group]) {
-                return interaction.reply(`Le groupe "${group}" n'existe pas.`);
-            }
-            const index = groups[group].indexOf(channel.id);
-            if (index === -1) {
-                return interaction.reply(`Le channel ${channel.name} n'est pas dans le groupe "${group}".`);
-            }
-            groups[group].splice(index, 1);
-            try {
-                writeGroups(groups, guildId);
-            } catch (error) {
-                return interaction.reply("Erreur lors de la suppression du channel. Veuillez réessayer plus tard.");
-            }
-            return interaction.reply(`Channel ${channel.name} supprimé du groupe "${group}".`);
-        case "delete":
-            if (!group) {
-                return interaction.reply("Veuillez spécifier un groupe à supprimer.");
-            }
-            if (!groups[group]) {
-                return interaction.reply(`Le groupe "${group}" n'existe pas.`);
-            }
-            delete groups[group];
-            try {
-                writeGroups(groups, guildId);
-            } catch (error) {
-                return interaction.reply("Erreur lors de la suppression du groupe. Veuillez réessayer plus tard.");
-            }
-            return interaction.reply(`Groupe "${group}" supprimé avec succès.`);
-            break;
-        case "help":
-        default:
-            return interaction.reply("Aide pour la commande broadcast : ```\n\
-        /broadcast send <group> <message> - Send a message to all channels in a group\n\
-        /broadcast create <group> - Create a new broadcast group\n\
-        /broadcast delete <group> - Delete a broadcast group\n\
-        /broadcast list - List all broadcast groups\n\
-        /broadcast list <group> - List all channels in a specific broadcast group\n\
-        /broadcast add <group> <channel> - Add a channel to a broadcast group\n\
-        /broadcast remove <group> <channel> - Remove a channel from a broadcast group\n\
-        /broadcast help - Show this help message\n\
-        /broadcast - Show this help message\n\
-        ```");
-    }
+export async function autocomplete(interaction: AutocompleteInteraction): Promise<void> {
+    const query = interaction.options.getFocused().toLowerCase();
+    const names = interaction.guildId ? Object.keys(readGroups(interaction.guildId)) : [];
+    await interaction.respond(
+        names
+            .filter((name) => name.toLowerCase().includes(query))
+            .sort((a, b) => a.localeCompare(b, "fr"))
+            .slice(0, AUTOCOMPLETE_LIMIT)
+            .map((name) => ({ name, value: name })),
+    );
 }
 
+function reply(interaction: ChatInputCommandInteraction, content: string): Promise<unknown> {
+    const payload = { content: truncate(content, MAX_REPLY_LENGTH), allowedMentions: { parse: [] } };
+    return interaction.deferred || interaction.replied
+        ? interaction.editReply(payload)
+        : interaction.reply({ ...payload, flags: MessageFlags.Ephemeral });
+}
 
+async function sendToGroup(interaction: ChatInputCommandInteraction, groups: BroadcastGroups, group: string): Promise<void> {
+    const channels = groups[group];
+    if (channels.length === 0) {
+        await reply(interaction, `Le groupe **${group}** ne contient aucun salon : ajoutez-en avec \`/broadcast add\`.`);
+        return;
+    }
+    const message = interaction.options.getString("message", true);
+    await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+    const failed: string[] = [];
+    for (const channelId of channels) {
+        if (!(await send(channelId, message))) {
+            failed.push(channelId);
+        }
+    }
+    await reply(interaction, failed.length === 0
+        ? `✅ Message envoyé dans les ${channels.length} salon(s) du groupe **${group}**.`
+        : `⚠️ Message envoyé dans ${channels.length - failed.length}/${channels.length} salon(s). Échec dans : ${failed.map((id) => `<#${id}>`).join(", ")} (salon supprimé ou permission manquante).`);
+}
+
+export async function execute(interaction: ChatInputCommandInteraction<CacheType>): Promise<void> {
+    const guildId = interaction.guildId;
+    if (!guildId) {
+        await interaction.reply({ content: "Commande utilisable uniquement sur un serveur.", flags: MessageFlags.Ephemeral });
+        return;
+    }
+    const subcommand = interaction.options.getSubcommand(true);
+    const groups = readGroups(guildId);
+    const group = interaction.options.getString("groupe")?.trim() ?? null;
+
+    if (subcommand === "list") {
+        if (group === null) {
+            const names = Object.keys(groups).sort((a, b) => a.localeCompare(b, "fr"));
+            await reply(interaction, names.length === 0
+                ? "Aucun groupe de diffusion. Créez-en un avec `/broadcast create`."
+                : `Groupes de diffusion :\n${names.map((name) => `- **${name}** (${groups[name].length} salon(s))`).join("\n")}`);
+            return;
+        }
+        if (groups[group] === undefined) {
+            await reply(interaction, `Le groupe **${group}** n'existe pas.`);
+            return;
+        }
+        await reply(interaction, groups[group].length === 0
+            ? `Le groupe **${group}** ne contient aucun salon.`
+            : `Salons du groupe **${group}** :\n${groups[group].map((id) => `- <#${id}>`).join("\n")}`);
+        return;
+    }
+
+    if (group === null || group.length === 0) {
+        await reply(interaction, "Précisez un nom de groupe.");
+        return;
+    }
+
+    if (subcommand === "create") {
+        if (groups[group] !== undefined) {
+            await reply(interaction, `Le groupe **${group}** existe déjà.`);
+            return;
+        }
+        groups[group] = [];
+        writeGroups(groups, guildId);
+        await reply(interaction, `✅ Groupe **${group}** créé. Ajoutez-y des salons avec \`/broadcast add\`.`);
+        return;
+    }
+
+    if (groups[group] === undefined) {
+        await reply(interaction, `Le groupe **${group}** n'existe pas. Créez-le avec \`/broadcast create\`.`);
+        return;
+    }
+
+    switch (subcommand) {
+        case "send":
+            await sendToGroup(interaction, groups, group);
+            return;
+        case "delete":
+            delete groups[group];
+            writeGroups(groups, guildId);
+            await reply(interaction, `✅ Groupe **${group}** supprimé.`);
+            return;
+        case "add": {
+            const channel = interaction.options.getChannel("salon", true);
+            if (groups[group].includes(channel.id)) {
+                await reply(interaction, `<#${channel.id}> fait déjà partie du groupe **${group}**.`);
+                return;
+            }
+            groups[group].push(channel.id);
+            writeGroups(groups, guildId);
+            await reply(interaction, `✅ <#${channel.id}> ajouté au groupe **${group}**.`);
+            return;
+        }
+        case "remove": {
+            const channel = interaction.options.getChannel("salon", true);
+            if (!groups[group].includes(channel.id)) {
+                await reply(interaction, `<#${channel.id}> ne fait pas partie du groupe **${group}**.`);
+                return;
+            }
+            groups[group] = groups[group].filter((id) => id !== channel.id);
+            writeGroups(groups, guildId);
+            await reply(interaction, `✅ <#${channel.id}> retiré du groupe **${group}**.`);
+            return;
+        }
+        default:
+            await reply(interaction, "Sous-commande inconnue.");
+    }
+}
