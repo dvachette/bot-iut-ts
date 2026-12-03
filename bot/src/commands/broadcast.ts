@@ -99,11 +99,19 @@ export async function execute(interaction: ChatInputCommandInteraction) {
             if (channels.length === 0) {
                 return interaction.reply(`Le groupe "${group}" ne contient aucun channel.`);
             }
+            await interaction.deferReply();
+            const failedChannels: string[] = [];
             for (const channelId of channels) {
-                send(channelId, message)
+                if (!(await send(channelId, message))) {
+                    failedChannels.push(channelId);
+                }
             }
-            return interaction.reply(`Message envoyé à tous les channels du groupe "${group}".`);
-            break
+            if (failedChannels.length > 0) {
+                return interaction.editReply(
+                    `Message envoyé, sauf dans ${failedChannels.length} channel(s) : ${failedChannels.map((id) => `<#${id}>`).join(", ")}.`,
+                );
+            }
+            return interaction.editReply(`Message envoyé à tous les channels du groupe "${group}".`);
         case "create":
             if (!group) {
                 return interaction.reply("Veuillez spécifier un nom de groupe.");

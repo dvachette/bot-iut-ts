@@ -39,24 +39,23 @@ export function downloadICS(url: string, destination: string): Promise<void> {
     });
 }
 
-export function directoryForRange(range: TimetableRange, reference: Date, guildId: string): string {
+// Each run gets its own directory so that concurrent runs for the same range
+// (cron and manual command) never delete each other's files.
+export function createRangeDir(range: TimetableRange, reference: Date, guildId: string): string {
     const isoDate = reference.toISOString().slice(0, 10);
-    return `edt/adhoc/${guildId}/${range}-${isoDate}`;
+    const parent = `edt/adhoc/${guildId}`;
+    fs.mkdirSync(parent, { recursive: true });
+    const dir = fs.mkdtempSync(`${parent}/${range}-${isoDate}-`);
+    logger.info(`Created directory ${dir}`);
+    return dir;
 }
-
-
-
 
 export async function downloadRangeICS(range: TimetableRange, reference: Date, guildId: string): Promise<string> {
     const groups = getEdtGroups(guildId);
-    const dir = directoryForRange(range, reference, guildId);
 
     logger.info(`Downloading ICS files for ${range} (${reference.toISOString().slice(0, 10)}) for guild ${guildId} for groups: ${Object.keys(groups).join(', ')}`);
 
-    if (!fs.existsSync(dir)) {
-        logger.info(`Creating directory ${dir}`);
-        fs.mkdirSync(dir, { recursive: true });
-    }
+    const dir = createRangeDir(range, reference, guildId);
 
     const start = getRangeStart(range, reference);
     const end = getRangeEnd(range, reference);
