@@ -76,14 +76,21 @@ interface SerializedEvent extends Omit<CourseEvent, "start" | "end"> {
     readonly end: string;
 }
 
-export function serializeSnapshot(snapshot: TimetableSnapshot & { readonly url: string }): string {
+export type StoredSnapshot = TimetableSnapshot & {
+    readonly url: string;
+    // When the calendar was last downloaded successfully (absent in snapshots written by older versions).
+    readonly checkedAt?: string;
+};
+
+export function serializeSnapshot(snapshot: StoredSnapshot): string {
     return JSON.stringify(snapshot, null, 2);
 }
 
-export function deserializeSnapshot(raw: string): TimetableSnapshot & { readonly url: string } {
-    const parsed = JSON.parse(raw) as { url: string; from: string; to: string; events: SerializedEvent[] };
+export function deserializeSnapshot(raw: string): StoredSnapshot {
+    const parsed = JSON.parse(raw) as { url: string; checkedAt?: string; from: string; to: string; events: SerializedEvent[] };
     return {
         url: parsed.url,
+        ...(parsed.checkedAt === undefined ? {} : { checkedAt: parsed.checkedAt }),
         from: parsed.from,
         to: parsed.to,
         events: parsed.events.map((event) => ({ ...event, start: new Date(event.start), end: new Date(event.end) })),

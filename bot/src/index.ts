@@ -1,6 +1,6 @@
 
-import { logger } from "./logger";
-import { MessageFlags, type Interaction } from "discord.js";
+import { moduleLogger } from "./logger";
+import { MessageFlags, type ChatInputCommandInteraction, type Interaction } from "discord.js";
 import { client } from "./client";
 import { config } from "./config";
 import { commands } from "./commands";
@@ -15,27 +15,36 @@ import { generateDefaultGuildData } from "./util/guildData";
 import { startInternalServer } from "./internalServer";
 import { configureSources } from "./sources";
 
+const log = moduleLogger("bot");
+const commandLog = moduleLogger("command");
+
+// "salle edt", "detection lancer"...: command name with its subcommand, if any.
+function describeCommand(interaction: ChatInputCommandInteraction): string {
+    const subcommand = interaction.options.getSubcommand(false);
+    return subcommand === null ? interaction.commandName : `${interaction.commandName} ${subcommand}`;
+}
+
 client.once("ready", async () => {
     await removeGlobalCommands();
     for (const guildId of client.guilds.cache.keys()) {
         generateDefaultGuildData(guildId);
         try {
             await deployCommands({ guildId });
-            logger.info(`Deployed commands to guild: ${guildId}`);
+            log.debug("Commands deployed", { guild: guildId });
         } catch (error) {
-            logger.error(`Error deploying commands to guild ${guildId}: ${error}`);
+            log.error("Command deployment failed", { guild: guildId, error });
         }
     }
-    logger.info("Discord bot is ready! 🤖");
+    log.info("Bot ready", { user: client.user?.tag, guilds: client.guilds.cache.size, commands: Object.keys(commands).length });
 });
 
 client.on("guildCreate", async (guild) => {
     generateDefaultGuildData(guild.id);
     try {
         await deployCommands({ guildId: guild.id });
-        logger.info(`Deployed commands to guild: ${guild.name}`);
+        log.info("Joined guild", { guild: guild.id, name: guild.name });
     } catch (error) {
-        logger.error(`Error deploying commands to guild ${guild.id}: ${error}`);
+        log.error("Command deployment failed", { guild: guild.id, error });
     }
 });
 
@@ -58,23 +67,26 @@ async function handleInteraction(interaction: Interaction): Promise<void> {
     }
 
     const { commandName } = interaction;
-    logger.info(`Received command: ${commandName} from user: ${interaction.user.id} in guild: ${interaction.guild?.id} (${interaction.guild?.name})`);
+    const context = { command: describeCommand(interaction), user: interaction.user.id, guild: interaction.guildId ?? "DM" };
     if (!commands[commandName as keyof typeof commands]) {
-        logger.info(`Command ${commandName} not found.`);
+        commandLog.warn("Unknown command", context);
         await interaction.reply({ content: "Unknown command", flags: MessageFlags.Ephemeral });
         return;
     }
     if (!interaction.guild) {
-        logger.info(`Command ${commandName} used in DM by user: ${interaction.user.id}, aborting.`);
+        commandLog.info("Command refused: used outside a server", context);
         await interaction.reply({ content: "This command can only be used in a server.", flags: MessageFlags.Ephemeral });
         return;
     }
     if (!canRunCommand(interaction)) {
-        logger.info(`User ${interaction.user.id} does not have permission to use command: ${commandName}, aborting.`);
+        commandLog.info("Command refused: missing permission", context);
         await interaction.reply({ content: "You do not have permission to use this command.", flags: MessageFlags.Ephemeral });
         return;
     }
+    const startedAt = Date.now();
+    commandLog.info("Command", context);
     await commands[commandName as keyof typeof commands].execute(interaction);
+    commandLog.debug("Command completed", { ...context, durationMs: Date.now() - startedAt });
 }
 
 // Tells the user something went wrong, whatever state the interaction is in.
@@ -90,7 +102,7 @@ async function replyWithError(interaction: Interaction): Promise<void> {
             await interaction.reply({ content, flags: MessageFlags.Ephemeral });
         }
     } catch (error) {
-        logger.error(`Failed to report error to user ${interaction.user.id}: ${error}`);
+        log.warn("Could not report the error to the user", { user: interaction.user.id, error });
     }
 }
 
@@ -98,36 +110,39 @@ client.on("interactionCreate", async (interaction) => {
     try {
         await handleInteraction(interaction);
     } catch (error) {
-        const stack = error instanceof Error ? error.stack ?? error.message : String(error);
-        logger.error(`Unhandled error while processing interaction ${interaction.id} from user ${interaction.user.id}: ${stack}`);
+        commandLog.error("Interaction failed", {
+            command: interaction.isChatInputCommand() ? describeCommand(interaction) : undefined,
+            type: interaction.type,
+            user: interaction.user.id,
+            guild: interaction.guildId ?? "DM",
+            error,
+        });
         await replyWithError(interaction);
     }
 });
 
 client.on("error", (error) => {
-    logger.error(`Discord client error: ${error.stack ?? error.message}`);
+    log.error("Discord client error", { error });
 });
 
 // Last-resort safety net: without these handlers, Node exits on the first unhandled rejection.
 process.on("unhandledRejection", (reason) => {
-    const detail = reason instanceof Error ? reason.stack ?? reason.message : String(reason);
-    logger.error(`Unhandled promise rejection: ${detail}`);
+    log.error("Unhandled promise rejection", { error: reason instanceof Error ? reason : new Error(String(reason)) });
 });
 
 // The process state is unknown after a synchronous uncaught exception: log it and let Docker restart us.
 process.on("uncaughtException", (error) => {
-    logger.error(`Uncaught exception: ${error.stack ?? error.message}`);
+    log.error("Uncaught exception, exiting", { error });
     process.exit(1);
 });
 
 configureSources({ sandboxEnabled: config.SANDBOX_ENABLED });
 if (config.SANDBOX_ENABLED) {
-    logger.warn("Sandbox calendars are enabled (SANDBOX_ENABLED=true): this must be a test instance.");
+    log.warn("Sandbox calendars enabled (SANDBOX_ENABLED=true): this must be a test instance");
 }
 
 client.login(config.DISCORD_TOKEN);
 startInternalServer();
-// index.ts — cron blocks
 // Crons run in Paris time, whatever the timezone of the host.
 const CRON_OPTIONS = { timezone: "Europe/Paris" } as const;
 
@@ -138,7 +153,7 @@ cron.schedule("0 18 * * 0-4", async () => {
         try {
             await sendTimetables("day", tomorrow, guild.id);
         } catch (error) {
-            logger.error(`Failed to send daily timetable for guild ${guild.id}: ${error}`);
+            log.error("Daily timetable failed", { guild: guild.id, error });
         }
     }
 }, CRON_OPTIONS);
@@ -150,7 +165,7 @@ cron.schedule("50 17 * * 0", async () => {
         try {
             await sendTimetables("week", monday, guild.id);
         } catch (error) {
-            logger.error(`Failed to send weekly timetable for guild ${guild.id}: ${error}`);
+            log.error("Weekly timetable failed", { guild: guild.id, error });
         }
     }
 }, CRON_OPTIONS);
@@ -160,6 +175,6 @@ if (cron.validate(config.WATCH_CRON)) {
         await watchAllGuilds(client.guilds.cache.map((guild) => guild.id));
     }, CRON_OPTIONS);
 } else {
-    logger.error(`Invalid WATCH_CRON expression "${config.WATCH_CRON}", timetable change detection disabled.`);
+    log.error("Invalid WATCH_CRON, change detection disabled", { cron: config.WATCH_CRON });
 }
 

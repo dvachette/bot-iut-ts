@@ -1,7 +1,7 @@
 import dotenv from "dotenv";
 import { optional, required } from "@dvachette/easy.env"
 
-dotenv.config();
+dotenv.config({ quiet: true });
 
 export const config = {
     INTERNAL_PORT: required("INTERNAL_PORT"),

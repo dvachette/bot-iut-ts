@@ -27,7 +27,7 @@ interface EventRow {
 
 interface WatchResponse {
     enabled: boolean;
-    results: { group: string; outcome: string; changes: number }[];
+    results: { group: string; outcome: string; changes: number; notified?: boolean }[];
 }
 
 const OUTCOME_LABELS: Readonly<Record<string, string>> = {
@@ -230,6 +230,15 @@ async function save(): Promise<void> {
     }
 }
 
+function describeOutcome(result: WatchResponse["results"][number]): string {
+    if (result.outcome !== "changed") {
+        return OUTCOME_LABELS[result.outcome] ?? result.outcome;
+    }
+    return result.notified === false
+        ? `${result.changes} changement(s) détecté(s) mais NON posté(s) : salon introuvable ou permission manquante`
+        : `${result.changes} changement(s) posté(s)`;
+}
+
 async function runWatch(): Promise<void> {
     watching.value = true;
     try {
@@ -239,7 +248,7 @@ async function runWatch(): Promise<void> {
             return;
         }
         const detail = result.results
-            .map((r) => `${r.group} : ${r.outcome === "changed" ? `${r.changes} changement(s) posté(s)` : (OUTCOME_LABELS[r.outcome] ?? r.outcome)}`)
+            .map((r) => `${r.group} : ${describeOutcome(r)}`)
             .join(" ; ");
         toast.add({ severity: "success", summary: "Détection effectuée", detail: detail || "Aucun groupe configuré.", life: 10000 });
     } catch (error) {

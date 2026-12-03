@@ -1,5 +1,4 @@
 import { SlashCommandBuilder, CommandInteractionOptionResolver, ChatInputCommandInteraction, MessageFlags } from "discord.js";
-import { logger } from "../logger";
 import { PermissionGroup, getPermissions, savePermissions } from "../util/perm";
 
 export const data = new SlashCommandBuilder()
@@ -39,7 +38,6 @@ export async function execute(interaction: ChatInputCommandInteraction) {
     const role = options.getRole("role");
     const command = options.getString("command");
 
-    logger.info(`Received permission command: action=${action}, role=${role ? role.name : "none"}, command=${command}`);
 
     if (!action) {
         return interaction.reply({ content: "Veuillez spécifier une action.", flags: MessageFlags.Ephemeral });

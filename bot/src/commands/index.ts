@@ -9,6 +9,7 @@ import * as select_group from "./groupButton";
 import * as edt_config from "./edtConfig"
 import * as config from "./configCommand"
 import * as salle from "./salle"
+import * as detection from "./detection"
 
 export const commands = {
   ping,
@@ -21,6 +22,7 @@ export const commands = {
   role,
   edt_config,
   config,
-  salle
+  salle,
+  detection
 };
 

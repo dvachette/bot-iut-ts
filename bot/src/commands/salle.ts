@@ -12,7 +12,9 @@ import { computeAvailability, getRooms } from "../util/rooms";
 import { addDays, mondayOf, parisDateTimeToInstant, toParisIsoDate } from "../util/timetable";
 import { fetchCourseEventsCached } from "../sources";
 import { buildEmbeds, splitLinesIntoFields, toUnixSeconds } from "../util/embeds";
-import { logger } from "../logger";
+import { moduleLogger } from "../logger";
+
+const log = moduleLogger("command");
 
 const AUTOCOMPLETE_LIMIT = 25;
 const FETCH_CONCURRENCY = 5;
@@ -108,7 +110,7 @@ async function showRoomTimetable(interaction: ChatInputCommandInteraction, guild
     try {
         events = await fetchCourseEventsCached(template, from, to);
     } catch (error) {
-        logger.error(`Failed to fetch timetable of room ${name} (guild ${guildId}): ${error}`);
+        log.warn("Room timetable unavailable", { guild: guildId, room: name, error });
         await interaction.editReply("❌ Impossible de récupérer l'emploi du temps de cette salle.");
         return;
     }
@@ -158,7 +160,7 @@ async function showFreeRooms(interaction: ChatInputCommandInteraction, guildId: 
         try {
             return { name, events: await fetchCourseEventsCached(rooms[name], day, day) };
         } catch (error) {
-            logger.warn(`Failed to fetch timetable of room ${name} (guild ${guildId}): ${error}`);
+            log.warn("Room timetable unavailable", { guild: guildId, room: name, error });
             return { name, events: null };
         }
     });
