@@ -1,14 +1,14 @@
 // bot/src/util/guildData.ts
 import fs from "fs";
 import { logger } from "../logger";
-import { getGuildDataPath, type ResourceType } from "#/guildData";
+import { DEFAULT_GUILD_SETTINGS, getGuildDataPath, type ResourceType } from "#/guildData";
 
 export { getGuildDataPath, getGuildConfig, type ResourceType } from "#/guildData";
 
 const DEFAULT_CONTENT: Readonly<Record<ResourceType, string>> = {
     permissions: JSON.stringify({}, null, 4),
     groups: JSON.stringify({}, null, 4),
-    config: JSON.stringify({ adminRoleId: "", noClassRoleId: "" }, null, 4),
+    config: JSON.stringify(DEFAULT_GUILD_SETTINGS, null, 4),
     timetables: "groups: {}\n",
 };
 

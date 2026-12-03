@@ -1,5 +1,5 @@
 import dotenv from "dotenv";
-import { required } from "@dvachette/easy.env";
+import { optional, required } from "@dvachette/easy.env";
 
 dotenv.config();
 export const config = {
@@ -8,6 +8,8 @@ export const config = {
   INTERNAL_PORT: required("INTERNAL_PORT"),
   INTERNAL_API_SECRET: required("INTERNAL_API_SECRET"),
   WEB_INTERNAL_URL: required("WEB_INTERNAL_URL"),
-  WEB_PUBLIC_URL: required("WEB_PUBLIC_URL")
+  WEB_PUBLIC_URL: required("WEB_PUBLIC_URL"),
+  // Timetable change detection schedule (Europe/Paris): every 30 minutes from 7:00 to 21:30 by default
+  WATCH_CRON: optional("WATCH_CRON", "*/30 7-21 * * *")
 };
 
