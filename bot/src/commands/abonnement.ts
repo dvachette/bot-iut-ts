@@ -17,6 +17,7 @@ import {
     type SubscriptionKind,
 } from "../util/subscriptions";
 import { moduleLogger } from "../logger";
+import { buildUnsubscribeRow } from "../util/unsubscribeButtons";
 
 const log = moduleLogger("subscriptions");
 const AUTOCOMPLETE_LIMIT = 25;
@@ -124,7 +125,8 @@ async function activate(interaction: ChatInputCommandInteraction, guildId: strin
     // Checks that the bot can reach the member before saving anything.
     const reachable = await sendDirect(interaction.user.id, {
         content: `✅ Abonnement à l'emploi du temps de ${groups.map((group) => `**${group}**`).join(", ")} sur **${interaction.guild?.name ?? "ce serveur"}**. `
-            + "Désabonnez-vous à tout moment avec `/abonnement desactiver`.",
+            + "Désabonnez-vous à tout moment avec les boutons ci-dessous, ceux des prochains messages, ou `/abonnement desactiver` sur le serveur.",
+        components: [buildUnsubscribeRow(guildId, groups.length === 1 ? groups[0] : null)],
     });
     if (!reachable) {
         await reply(interaction, "❌ Je n'arrive pas à vous envoyer de message privé. Autorisez les messages privés des membres de ce serveur "

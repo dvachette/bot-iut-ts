@@ -11,6 +11,7 @@ import { sendTimetables } from "./util/daily_task";
 import { nextMondayInParis, tomorrowInParis } from "./util/dateSet";
 import { watchAllGuilds } from "./util/changeWatcher";
 import { handleGroupSelect, isGroupSelectMenu } from "./util/groupSelect";
+import { forgetMember, handleUnsubscribeButton, isUnsubscribeButton } from "./util/dmNotify";
 import { generateDefaultGuildData } from "./util/guildData";
 import { startInternalServer } from "./internalServer";
 import { configureSources } from "./sources";
@@ -48,6 +49,10 @@ client.on("guildCreate", async (guild) => {
     }
 });
 
+client.on("guildMemberRemove", (member) => {
+    forgetMember(member.guild.id, member.id);
+});
+
 async function handleInteraction(interaction: Interaction): Promise<void> {
     if (interaction.isAutocomplete()) {
         const command = commands[interaction.commandName as keyof typeof commands];
@@ -59,6 +64,12 @@ async function handleInteraction(interaction: Interaction): Promise<void> {
 
     if (interaction.isStringSelectMenu() && isGroupSelectMenu(interaction.customId)) {
         await handleGroupSelect(interaction);
+        return;
+    }
+
+    // Unsubscribe buttons live in DMs: no server, no permission check (a user only edits their own subscription).
+    if (interaction.isButton() && isUnsubscribeButton(interaction.customId)) {
+        await handleUnsubscribeButton(interaction);
         return;
     }
 
