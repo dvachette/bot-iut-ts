@@ -3,7 +3,8 @@ import { EmbedBuilder } from "discord.js";
 import type { CourseEvent } from "#/courseEvent";
 import { getGuildConfig } from "#/guildData";
 import { getEdtGroups } from "./getGroups";
-import { addDays, buildEdtUrl, fetchCourseEvents, toParisIsoDate } from "./timetable";
+import { addDays, toParisIsoDate } from "./timetable";
+import { fetchCourseEvents } from "../sources";
 import { countEventsInRange, deserializeSnapshot, diffSnapshots, serializeSnapshot, type EventChange, type TimetableSnapshot } from "./eventDiff";
 import { buildEmbeds, splitLinesIntoFields, toUnixSeconds, type EmbedField } from "./embeds";
 import { sendMessage } from "./send";
@@ -110,6 +111,12 @@ async function notifyChanges(channelId: string, roleId: string | null, group: st
     }
 }
 
+export interface GroupWatchResult {
+    readonly group: string;
+    readonly outcome: "baseline" | "unchanged" | "changed" | "download-failed" | "empty-ignored" | "error";
+    readonly changes: number;
+}
+
 async function watchGroup(
     guildId: string,
     group: string,
@@ -118,13 +125,13 @@ async function watchGroup(
     mentionRole: boolean,
     fetchEvents: EventsFetcher,
     now: Date,
-): Promise<void> {
+): Promise<GroupWatchResult> {
     let events: CourseEvent[];
     try {
         events = await fetchEvents(entry.edturl, window.from, window.to);
     } catch (error) {
         logger.warn(`Change watch: download failed for group ${group} (guild ${guildId}), keeping previous snapshot: ${error}`);
-        return;
+        return { group, outcome: "download-failed", changes: 0 };
     }
 
     const next: StoredSnapshot = { url: entry.edturl, ...window, events };
@@ -132,7 +139,7 @@ async function watchGroup(
     if (previous === null || previous.url !== entry.edturl) {
         writeSnapshot(guildId, group, next);
         logger.info(`Change watch: baseline stored for group ${group} (guild ${guildId}), ${events.length} event(s).`);
-        return;
+        return { group, outcome: "baseline", changes: 0 };
     }
 
     const streakKey = `${guildId}/${group}`;
@@ -141,7 +148,7 @@ async function watchGroup(
         emptyStreaks.set(streakKey, streak);
         if (streak < EMPTY_RESULTS_BEFORE_TRUST) {
             logger.warn(`Change watch: empty calendar for group ${group} (guild ${guildId}), ignored (${streak}/${EMPTY_RESULTS_BEFORE_TRUST}).`);
-            return;
+            return { group, outcome: "empty-ignored", changes: 0 };
         }
     }
     emptyStreaks.delete(streakKey);
@@ -149,30 +156,35 @@ async function watchGroup(
     const changes = diffSnapshots(previous, next, now);
     writeSnapshot(guildId, group, next);
     if (changes.length === 0) {
-        return;
+        return { group, outcome: "unchanged", changes: 0 };
     }
 
     logger.info(`Change watch: ${changes.length} change(s) for group ${group} (guild ${guildId}).`);
     await notifyChanges(entry.channel, mentionRole ? entry.role : null, group, changes);
+    return { group, outcome: "changed", changes: changes.length };
 }
 
-export async function watchGuild(guildId: string, fetchEvents: EventsFetcher, now: Date = new Date()): Promise<void> {
+// Returns what happened for each group, or null when detection is disabled for the guild.
+export async function watchGuild(guildId: string, fetchEvents: EventsFetcher, now: Date = new Date()): Promise<GroupWatchResult[] | null> {
     const settings = getGuildConfig(guildId);
     if (!settings.watchChanges) {
-        return;
+        return null;
     }
     const groups = getEdtGroups(guildId);
     const from = toParisIsoDate(now);
     const window = { from, to: addDays(from, settings.watchHorizonDays - 1) };
 
+    const results: GroupWatchResult[] = [];
     for (const group of Object.keys(groups)) {
         try {
-            await watchGroup(guildId, group, groups[group], window, settings.watchMentionRole, fetchEvents, now);
+            results.push(await watchGroup(guildId, group, groups[group], window, settings.watchMentionRole, fetchEvents, now));
         } catch (error) {
             logger.error(`Change watch failed for group ${group} (guild ${guildId}): ${error}`);
+            results.push({ group, outcome: "error", changes: 0 });
         }
     }
     removeStaleSnapshots(guildId, new Set(Object.keys(groups)));
+    return results;
 }
 
 let running = false;
@@ -186,11 +198,12 @@ export async function watchAllGuilds(guildIds: readonly string[]): Promise<void>
     running = true;
     const perRun = new Map<string, Promise<CourseEvent[]>>();
     const fetchOnce: EventsFetcher = (template, from, to) => {
-        const url = buildEdtUrl(template, from, to);
-        let pending = perRun.get(url);
+        // Guilds may watch different horizons: the key includes the date range.
+        const key = `${template}|${from}|${to}`;
+        let pending = perRun.get(key);
         if (pending === undefined) {
             pending = fetchCourseEvents(template, from, to);
-            perRun.set(url, pending);
+            perRun.set(key, pending);
         }
         return pending;
     };

@@ -2,6 +2,7 @@
 import { Router } from "express";
 import { getEntry, releaseLock } from "@/tokenStore";
 import { fetchGuildName } from "@/services/discord";
+import { config } from "@/config";
 
 export const sessionRouter: Router = Router({ mergeParams: true });
 
@@ -18,7 +19,7 @@ sessionRouter.get("/", async (req, res) => {
     } catch {
         // The name is only cosmetic: the page works without it.
     }
-    res.json({ guildName, expiresAt: new Date(entry.expiresAt).toISOString() });
+    res.json({ guildName, expiresAt: new Date(entry.expiresAt).toISOString(), sandbox: config.SANDBOX_ENABLED });
 });
 
 sessionRouter.delete("/", (req, res) => {

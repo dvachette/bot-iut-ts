@@ -13,6 +13,7 @@ import { watchAllGuilds } from "./util/changeWatcher";
 import { handleGroupSelect, isGroupSelectMenu } from "./util/groupSelect";
 import { generateDefaultGuildData } from "./util/guildData";
 import { startInternalServer } from "./internalServer";
+import { configureSources } from "./sources";
 
 client.once("ready", async () => {
     await removeGlobalCommands();
@@ -118,6 +119,11 @@ process.on("uncaughtException", (error) => {
     logger.error(`Uncaught exception: ${error.stack ?? error.message}`);
     process.exit(1);
 });
+
+configureSources({ sandboxEnabled: config.SANDBOX_ENABLED });
+if (config.SANDBOX_ENABLED) {
+    logger.warn("Sandbox calendars are enabled (SANDBOX_ENABLED=true): this must be a test instance.");
+}
 
 client.login(config.DISCORD_TOKEN);
 startInternalServer();

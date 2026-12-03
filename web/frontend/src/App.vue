@@ -12,6 +12,8 @@ import Button from "primevue/button";
 import SettingsTab from "@/components/SettingsTab.vue";
 import { LINK_TOKEN, apiRequest, linkStatus } from "@/api";
 import { hasUnsavedChanges } from "@/unsaved";
+import { sandboxEnabled } from "@/session";
+import SandboxTab from "@/components/SandboxTab.vue";
 import EdtTab from "@/components/EdtTab.vue"
 import PermissionsTab from "@/components/PermissionsTab.vue";
 import BroadcastsTab from "@/components/BroadcastsTab.vue";
@@ -20,6 +22,7 @@ import RoomsTab from "@/components/RoomsTab.vue";
 interface SessionInfo {
     guildName: string | null;
     expiresAt: string;
+    sandbox: boolean;
 }
 
 const activeTab = ref<string>("edt");
@@ -55,6 +58,7 @@ let expiryTimer: ReturnType<typeof setTimeout> | undefined;
 async function loadSession(): Promise<void> {
     try {
         session.value = await apiRequest<SessionInfo>("session");
+        sandboxEnabled.value = session.value.sandbox;
         const remainingMs = new Date(session.value.expiresAt).getTime() - Date.now();
         // setTimeout delays are capped to ~24.8 days, far above the link lifetime.
         expiryTimer = setTimeout(() => (linkStatus.value = "expired"), Math.max(remainingMs, 0));
@@ -124,6 +128,7 @@ onUnmounted(() => {
                 <Tab value="permissions">Permissions</Tab>
                 <Tab value="broadcasts">Broadcasts</Tab>
                 <Tab value="settings">Paramètres</Tab>
+                <Tab v-if="sandboxEnabled" value="sandbox">Bac à sable</Tab>
             </TabList>
             <TabPanels>
                 <TabPanel value="edt">
@@ -141,6 +146,9 @@ onUnmounted(() => {
                 <TabPanel value="settings">
                     <SettingsTab />
                 </TabPanel>
+                <TabPanel v-if="sandboxEnabled" value="sandbox">
+                    <SandboxTab />
+                </TabPanel>
             </TabPanels>
         </Tabs>
     </main>
@@ -148,7 +156,7 @@ onUnmounted(() => {
 
 <style scoped>
 .layout {
-    max-width: 960px;
+    max-width: 1200px;
     margin: 0 auto;
     padding: 1.5rem;
 }

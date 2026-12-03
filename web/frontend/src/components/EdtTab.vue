@@ -11,6 +11,7 @@ import { useToast } from "primevue/usetoast";
 import { apiRequest, errorText } from "@/api";
 import type { ChannelOption, RoleOption } from "#/apiTypes";
 import { trackUnsavedChanges } from "@/unsaved";
+import { sandboxEnabled } from "@/session";
 import { toEdtUrlTemplate, validateEdtConfig, type EdtGroupEntry } from "#/edtConfig";
 
 interface EdtResponse {
@@ -77,7 +78,9 @@ function validate(): string | null {
         }
         names.add(name);
     }
-    return validateEdtConfig({ groups: toGroups(rows.value) }, roleIds.value, channelIds.value);
+    return validateEdtConfig({ groups: toGroups(rows.value) }, roleIds.value, channelIds.value, {
+        allowSandbox: sandboxEnabled.value,
+    });
 }
 
 async function load(): Promise<void> {

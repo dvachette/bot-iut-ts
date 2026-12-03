@@ -9,6 +9,7 @@ import Message from "primevue/message";
 import { useToast } from "primevue/usetoast";
 import { apiRequest, errorText } from "@/api";
 import { trackUnsavedChanges } from "@/unsaved";
+import { sandboxEnabled } from "@/session";
 import { toEdtUrlTemplate } from "#/edtConfig";
 import { validateRooms, type RoomMap } from "#/rooms";
 
@@ -59,7 +60,7 @@ function validate(): string | null {
         }
         names.add(name);
     }
-    return validateRooms(toPayload(rows.value));
+    return validateRooms(toPayload(rows.value), { allowSandbox: sandboxEnabled.value });
 }
 
 async function load(): Promise<void> {

@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { addDays, buildEdtUrl, mondayOf, parisDateTimeToInstant, parseCourseEvents, toParisIsoDate } from "./timetable";
+import { addDays, mondayOf, parisDateTimeToInstant, toParisIsoDate } from "./timetable";
+import { buildEdtUrl, parseCourseEvents } from "../sources/ade";
 import { EMBED_LIMITS, packFieldsIntoEmbeds, splitLinesIntoFields } from "./embeds";
 
 const ICS = [
