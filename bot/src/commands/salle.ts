@@ -9,7 +9,8 @@ import type { CourseEvent } from "#/courseEvent";
 import { buildTimetableEmbeds } from "../util/daily_task";
 import { parseIsoDate } from "../util/dateSet";
 import { computeAvailability, getRooms } from "../util/rooms";
-import { addDays, fetchCourseEventsCached, mondayOf, parisDateTimeToInstant, toParisIsoDate } from "../util/timetable";
+import { addDays, mondayOf, parisDateTimeToInstant, toParisIsoDate } from "../util/timetable";
+import { fetchCourseEventsCached } from "../sources";
 import { buildEmbeds, splitLinesIntoFields, toUnixSeconds } from "../util/embeds";
 import { logger } from "../logger";
 

@@ -9,6 +9,7 @@ import { logger } from "../logger";
 import { getGuildDataPath } from "../util/guildData";
 import { validateEdtConfig, type EdtConfig } from "#/edtConfig";
 import { writeAtomic } from "../util/files";
+import { config } from "../config";
 
 
 export const data = new SlashCommandBuilder()
@@ -71,6 +72,7 @@ export async function execute(interaction: ChatInputCommandInteraction<CacheType
         parsed,
         new Set(guild.roles.cache.keys()),
         new Set(guild.channels.cache.keys()),
+        { allowSandbox: config.SANDBOX_ENABLED },
     );
     if (validationError !== null) {
         await interaction.editReply(`❌ ${validationError}`);

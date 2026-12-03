@@ -1,4 +1,10 @@
 // shared/edtConfig.ts
+import { parseSandboxUrl } from "./sandbox";
+
+export interface EdtUrlOptions {
+    // Accept sandbox:// calendars (only when the instance enables the sandbox).
+    readonly allowSandbox?: boolean;
+}
 const GROUP_NAME_PATTERN = /^[A-Za-z0-9_-]+$/;
 const URL_PATTERN = /^https\:\/\/edt\.univ\-lyon1\.fr\/jsp\/custom\/modules\/plannings\/anonymous_cal\.jsp\?resources=\d+&projectId=1&calType=ical&firstDate=START&lastDate=END$/;
 const DATE_PARAMS_PATTERN = /firstDate=\d{4}-\d{2}-\d{2}&lastDate=\d{4}-\d{2}-\d{2}/;
@@ -8,8 +14,8 @@ export function toEdtUrlTemplate(url: string): string {
     return url.trim().replace(DATE_PARAMS_PATTERN, "firstDate=START&lastDate=END");
 }
 
-export function isValidEdtUrl(url: string): boolean {
-    return URL_PATTERN.test(url);
+export function isValidEdtUrl(url: string, options: EdtUrlOptions = {}): boolean {
+    return URL_PATTERN.test(url) || (options.allowSandbox === true && parseSandboxUrl(url) !== null);
 }
 
 export interface EdtGroupEntry {
@@ -26,6 +32,7 @@ export function validateEdtConfig(
     raw: unknown,
     roleIds: ReadonlySet<string>,
     channelIds: ReadonlySet<string>,
+    options: EdtUrlOptions = {},
 ): string | null {
     if (typeof raw !== "object" || raw === null || !("groups" in raw)) {
         return "Le fichier doit contenir une clé racine `groups`.";
@@ -53,10 +60,7 @@ export function validateEdtConfig(
         if (typeof edturl !== "string" || edturl.length === 0) {
             return `Le groupe "${name}" : champ "edturl" manquant ou invalide.`;
         }
-        if (!edturl.startsWith("https://")) {
-            return `Le groupe "${name}" : "edturl" doit commencer par https://.`;
-        }
-        if (!URL_PATTERN.test(edturl)) {
+        if (!isValidEdtUrl(edturl, options)) {
             return `Le groupe "${name}" : "edturl" ne correspond pas au format attendu.`;
         }
         if (!roleIds.has(role)) {

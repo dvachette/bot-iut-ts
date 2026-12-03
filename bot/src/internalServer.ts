@@ -3,8 +3,15 @@ import { commands } from "./commands";
 import { config } from "./config";
 import { logger } from "./logger";
 import { client } from "./client";
+import { watchGuild } from "./util/changeWatcher";
+import { fetchCourseEvents } from "./sources";
 
 const app = express();
+app.use(express.json());
+
+function isAuthorized(req: express.Request): boolean {
+    return req.header("Authorization") === `Bearer ${config.INTERNAL_API_SECRET}`;
+}
 
 // Docker healthcheck: healthy once connected to Discord.
 app.get("/health", (_req, res) => {
@@ -12,10 +19,28 @@ app.get("/health", (_req, res) => {
 });
 
 app.get("/internal/commands", (req, res) => {
-    if (req.header("Authorization") !== `Bearer ${config.INTERNAL_API_SECRET}`) {
+    if (!isAuthorized(req)) {
         return res.sendStatus(401);
     }
     res.json({ commands: Object.keys(commands) });
+});
+
+// Runs change detection now for one guild (web manager "run now" button), instead of waiting for the cron.
+app.post("/internal/watch", async (req, res) => {
+    if (!isAuthorized(req)) {
+        return res.sendStatus(401);
+    }
+    const guildId: unknown = (req.body as { guildId?: unknown } | undefined)?.guildId;
+    if (typeof guildId !== "string" || !client.guilds.cache.has(guildId)) {
+        return res.status(400).json({ error: "unknown guildId" });
+    }
+    try {
+        const results = await watchGuild(guildId, fetchCourseEvents);
+        res.json({ enabled: results !== null, results: results ?? [] });
+    } catch (error) {
+        logger.error(`Manual change watch failed for guild ${guildId}: ${error}`);
+        res.status(500).json({ error: String(error) });
+    }
 });
 
 export function startInternalServer(): void {
