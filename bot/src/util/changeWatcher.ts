@@ -10,6 +10,7 @@ import { buildEmbeds, splitLinesIntoFields, toUnixSeconds, type EmbedField } fro
 import { sendMessage } from "./send";
 import { writeAtomic } from "./files";
 import { moduleLogger } from "../logger";
+import { notifySubscribers } from "./dmNotify";
 
 const log = moduleLogger("watch");
 
@@ -101,8 +102,9 @@ export function buildChangeEmbeds(group: string, changes: readonly EventChange[]
 }
 
 // Returns false when at least one message could not be posted (missing channel or permission).
-async function notifyChanges(channelId: string, roleId: string | null, group: string, changes: readonly EventChange[]): Promise<boolean> {
+async function notifyChanges(guildId: string, channelId: string, roleId: string | null, group: string, changes: readonly EventChange[]): Promise<boolean> {
     const embeds = buildChangeEmbeds(group, changes);
+    await notifySubscribers(guildId, group, "changes", embeds);
     let allSent = true;
     for (const [index, embed] of embeds.entries()) {
         const mention = index === 0 && roleId !== null;
@@ -174,7 +176,7 @@ async function watchGroup(
         removed: changes.filter((c) => c.kind === "removed").length,
         modified: changes.filter((c) => c.kind === "modified").length,
     });
-    const notified = await notifyChanges(entry.channel, mentionRole ? entry.role : null, group, changes);
+    const notified = await notifyChanges(guildId, entry.channel, mentionRole ? entry.role : null, group, changes);
     if (!notified) {
         log.error("Changes detected but not posted: check the channel and the bot permissions", { guild: guildId, group, channel: entry.channel });
     }

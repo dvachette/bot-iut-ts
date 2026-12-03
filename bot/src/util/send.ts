@@ -62,3 +62,16 @@ export async function sendMessage(channelID: string, options: MessageCreateOptio
 export function sendEmbed(channelID: string, embed: EmbedBuilder): Promise<boolean> {
     return sendMessage(channelID, { embeds: [embed] });
 }
+
+// Direct message to a user. Never throws: a member with closed DMs must not break a run.
+export async function sendDirect(userId: string, options: MessageCreateOptions): Promise<boolean> {
+    try {
+        const user = await client.users.fetch(userId);
+        await user.send(options);
+        log.debug("Direct message sent", { user: userId });
+        return true;
+    } catch (error) {
+        log.warn("Direct message not sent", { user: userId, error });
+        return false;
+    }
+}

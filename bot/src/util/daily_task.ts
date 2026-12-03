@@ -7,11 +7,18 @@ import { fetchCourseEvents } from "../sources";
 import { buildEmbeds, eventToLine, formatDayLabel, splitLinesIntoFields, type EmbedField } from "./embeds";
 import type { CourseEvent } from "#/courseEvent";
 import { moduleLogger } from "../logger";
+import { notifySubscribers } from "./dmNotify";
 
 const log = moduleLogger("timetable");
 
 // isoDate: a day (YYYY-MM-DD, Paris time) of the day or week to send.
-export async function sendTimetables(range: TimetableRange, isoDate: string, guildId: string): Promise<void> {
+// notifySubscribers: also send it by DM to subscribed members (scheduled posts only, not manual commands).
+export async function sendTimetables(
+    range: TimetableRange,
+    isoDate: string,
+    guildId: string,
+    options: { readonly notifySubscribers?: boolean } = {},
+): Promise<void> {
     const startedAt = Date.now();
     let sent = 0;
     let failed = 0;
@@ -42,10 +49,14 @@ export async function sendTimetables(range: TimetableRange, isoDate: string, gui
             continue;
         }
 
-        for (const embed of buildTimetableEmbeds(events, `📅 Emploi du temps pour le groupe ${group} ${rangeLabel}`)) {
+        const embeds = buildTimetableEmbeds(events, `📅 Emploi du temps pour le groupe ${group} ${rangeLabel}`);
+        for (const embed of embeds) {
             await sendEmbed(groupData.channel, embed);
         }
         sent += 1;
+        if (options.notifySubscribers === true) {
+            await notifySubscribers(guildId, group, range === "day" ? "daily" : "weekly", embeds);
+        }
     }
 
     log.info("Timetables sent", { guild: guildId, range, date: isoDate, groups: Object.keys(groups).length, sent, failed, durationMs: Date.now() - startedAt });

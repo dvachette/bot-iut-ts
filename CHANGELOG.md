@@ -14,6 +14,13 @@ Le bot surveille maintenant les emplois du temps et prévient chaque groupe dans
 - `/detection lancer` : vérifie tout de suite les emplois du temps de tous les groupes, même si la détection automatique est désactivée, et détaille le résultat groupe par groupe (référence enregistrée, aucun changement, changements postés, calendrier injoignable, ou changements détectés mais non postés faute de salon ou de permission).
 - `/detection statut` : affiche les réglages et la date de dernière vérification de chaque groupe.
 
+**Abonnement en message privé : `/abonnement`**
+- `/abonnement activer [groupe] [quotidien] [hebdomadaire] [changements]` : recevez en MP l'emploi du temps du lendemain, celui de la semaine suivante et/ou les alertes de changement. Sans groupe précisé, le bot prend celui de vos rôles.
+- `/abonnement desactiver [groupe]` et `/abonnement statut`.
+
+Un MP de confirmation est envoyé à l'activation : si vos messages privés sont fermés, le bot vous l'indique.
+*Admins : accordez `/abonnement` à `@everyone` dans `/config gui` → Permissions pour l'ouvrir à tous.*
+
 **`/broadcast` en sous-commandes**
 `/broadcast send | create | delete | list | add | remove`, avec autocomplétion du nom de groupe et sélection du salon dans une liste. Les réponses ne sont visibles que par vous. L'ancienne option `action` disparaît.
 
