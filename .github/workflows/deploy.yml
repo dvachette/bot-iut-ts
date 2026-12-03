@@ -31,4 +31,7 @@ jobs:
             cd ${{ steps.target.outputs.path }}
             git checkout ${{ steps.target.outputs.branch }}
             git pull
-            docker compose up -d --build
+            docker compose build
+            # Containers run as "node" (uid 1000): hand over data files created by older root containers.
+            docker compose run --rm --no-deps --user root --entrypoint chown bot -R node:node /app/var
+            docker compose up -d

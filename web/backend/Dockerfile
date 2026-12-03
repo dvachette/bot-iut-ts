@@ -31,4 +31,9 @@ RUN npm ci --omit=dev
 
 COPY --from=build /repo/web/backend/dist ./dist
 COPY --from=frontend /repo/web/frontend/dist ./public
+
+# Run unprivileged: only the data directory (mounted volume) must be writable.
+RUN mkdir -p var && chown node:node var
+USER node
+
 CMD ["node", "dist/index.js"]

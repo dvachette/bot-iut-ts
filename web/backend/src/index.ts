@@ -28,6 +28,11 @@ app.use((_req: express.Request, res: express.Response, next: express.NextFunctio
 });
 app.use(express.json());
 
+// Docker healthcheck
+app.get("/healthz", (_req: express.Request, res: express.Response): void => {
+    res.sendStatus(200);
+});
+
 app.use("/internal", internalRouter);
 
 // tokenAuth doit rester AVANT toutes les routes /api/:token/*
