@@ -175,6 +175,54 @@ function removeCourse(id: string): void {
     }
 }
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+// Calendar-day arithmetic on YYYY-MM-DD (noon avoids daylight-saving edge cases).
+function shiftDate(isoDate: string, days: number): string {
+    const date = new Date(`${isoDate}T12:00`);
+    date.setDate(date.getDate() + days);
+    return localDate(date);
+}
+
+// Monday of the week containing the date.
+function mondayOfDate(isoDate: string): string {
+    const weekday = new Date(`${isoDate}T12:00`).getDay();
+    return shiftDate(isoDate, weekday === 0 ? -6 : 1 - weekday);
+}
+
+// Monday of the week to bring a calendar to: the current one, or the next one on weekends.
+function targetMonday(): string {
+    const today = localDate(new Date());
+    const weekday = new Date().getDay();
+    return weekday === 0 || weekday === 6 ? shiftDate(mondayOfDate(today), 7) : mondayOfDate(today);
+}
+
+// Moves every course of the selected calendar by whole weeks: weekdays and times are kept.
+function shiftWeeks(weeks: number): void {
+    if (selected.value === null || weeks === 0) {
+        return;
+    }
+    for (const row of calendars.value[selected.value]) {
+        row.date = shiftDate(row.date, weeks * 7);
+    }
+}
+
+// Slides the calendar so that its first week becomes the current week (next week on weekends).
+function bringToCurrentWeek(): void {
+    if (selected.value === null || rows.value.length === 0) {
+        return;
+    }
+    const firstDate = rows.value.map((row) => row.date).sort()[0];
+    const days = Date.parse(`${targetMonday()}T12:00:00Z`) - Date.parse(`${mondayOfDate(firstDate)}T12:00:00Z`);
+    const weeks = Math.round(days / (7 * DAY_MS));
+    if (weeks === 0) {
+        toast.add({ severity: "info", summary: "Le calendrier commence déjà cette semaine", life: 3000 });
+        return;
+    }
+    shiftWeeks(weeks);
+    toast.add({ severity: "info", summary: `Calendrier décalé de ${weeks > 0 ? "+" : ""}${weeks} semaine(s)`, detail: "Enregistrez pour appliquer.", life: 4000 });
+}
+
 const SAMPLE_DAY: readonly Omit<EventRow, "id" | "uid" | "date">[] = [
     { start: "08:00", end: "10:00", title: "Algorithmique", location: "S26", teacher: "DUPONT JEAN" },
     { start: "10:15", end: "12:15", title: "Réseaux", location: "S13", teacher: "MARTIN CLAIRE" },
@@ -349,6 +397,35 @@ onMounted(load);
             <div class="group">
                 <Button label="Ajouter un cours" icon="pi pi-plus" severity="secondary" :disabled="selected === null" @click="addCourse" />
                 <Button label="Semaine type" icon="pi pi-calendar-plus" severity="secondary" :disabled="selected === null" @click="addSampleWeek" />
+            </div>
+            <div class="group">
+                <Button
+                    icon="pi pi-angle-left"
+                    severity="secondary"
+                    text
+                    :disabled="rows.length === 0"
+                    aria-label="Reculer d'une semaine"
+                    v-tooltip.top="'Reculer tous les cours d\'une semaine'"
+                    @click="shiftWeeks(-1)"
+                />
+                <Button
+                    label="Amener à cette semaine"
+                    icon="pi pi-calendar"
+                    severity="secondary"
+                    text
+                    :disabled="rows.length === 0"
+                    v-tooltip.top="'Décale tous les cours pour que la première semaine du calendrier devienne la semaine en cours (la suivante le week-end)'"
+                    @click="bringToCurrentWeek"
+                />
+                <Button
+                    icon="pi pi-angle-right"
+                    severity="secondary"
+                    text
+                    :disabled="rows.length === 0"
+                    aria-label="Avancer d'une semaine"
+                    v-tooltip.top="'Avancer tous les cours d\'une semaine'"
+                    @click="shiftWeeks(1)"
+                />
             </div>
             <div class="group">
                 <Button
