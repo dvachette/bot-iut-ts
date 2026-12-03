@@ -5,6 +5,9 @@ import fs from "fs";
 import YAML from "yaml";
 import { getGuildDataPath } from "#/guildData";
 import { isValidEdtUrl, toEdtUrlTemplate, validateEdtConfig, type EdtConfig } from "#/edtConfig";
+import { parseSandboxUrl } from "#/sandbox";
+import { readSandboxStore } from "#/sandboxStore";
+import { config } from "@/config";
 import { fetchChannelOptions, fetchRoleOptions } from "@/services/discord";
 import { writeAtomic } from "@/services/guildFiles";
 
@@ -37,6 +40,7 @@ edtRouter.put("/", async (req, res) => {
             req.body,
             new Set(roles.map((r) => r.id)),
             new Set(channels.map((c) => c.id)),
+            { allowSandbox: config.SANDBOX_ENABLED },
         );
         if (error !== null) {
             res.status(400).json({ error });
@@ -66,11 +70,24 @@ edtRouter.post("/test", async (req, res) => {
     const raw: unknown = (req.body as { url?: unknown } | undefined)?.url;
     const template = typeof raw === "string" ? toEdtUrlTemplate(raw) : "";
     // Only the expected ADE URL format is fetched: never an arbitrary user-provided URL.
-    if (!isValidEdtUrl(template)) {
+    if (!isValidEdtUrl(template, { allowSandbox: config.SANDBOX_ENABLED })) {
         res.status(400).json({ error: "L'URL ne correspond pas au format attendu." });
         return;
     }
     const { from, to } = currentWeek();
+
+    const sandboxName = parseSandboxUrl(template);
+    if (sandboxName !== null) {
+        const events = readSandboxStore()[sandboxName];
+        if (events === undefined) {
+            res.status(404).json({ error: `Le calendrier bac à sable "${sandboxName}" n'existe pas.` });
+            return;
+        }
+        const inWeek = events.filter((event) => event.start.slice(0, 10) >= from && event.start.slice(0, 10) <= to);
+        res.json({ events: inWeek.length, from, to });
+        return;
+    }
+
     try {
         const response = await fetch(template.replace("START", from).replace("END", to), {
             signal: AbortSignal.timeout(TEST_FETCH_TIMEOUT_MS),

@@ -89,6 +89,15 @@ Le bot peut prévenir chaque groupe quand son emploi du temps change (cours ajou
 
 Les emplois du temps sont vérifiés toutes les 30 minutes entre 7h et 21h30 (heure de Paris). Les changements sont postés dans le salon du groupe. La fréquence peut être modifiée avec la variable d'environnement optionnelle `WATCH_CRON` (expression cron).
 
+### Bac à sable (instance de test)
+Pour tester le bot sans dépendre d'ADE, une instance peut utiliser des emplois du temps virtuels, modifiables à volonté. Cette option ne doit être activée que sur une instance de test, avec `SANDBOX_ENABLED=true` dans le `.env`.
+
+Un onglet **Bac à sable** apparaît alors dans l'interface web. On y crée des calendriers et on y ajoute, modifie ou supprime des cours (le bouton « Semaine type » remplit la semaine en cours). Pour qu'un groupe ou une salle utilise un calendrier virtuel, mettez `sandbox://<nom>` comme URL dans l'onglet **Emplois du temps** ou **Salles**. Toutes les commandes et tâches du bot l'utilisent alors à la place d'ADE.
+
+Pour tester la détection des changements : activez-la dans **Paramètres**, cliquez sur « Lancer la détection maintenant » une première fois pour enregistrer la référence, modifiez les cours, enregistrez, puis relancez la détection : les changements sont postés dans le salon du groupe.
+
+Les calendriers virtuels sont stockés dans `data/sandbox.json` et sont communs à tous les serveurs de l'instance.
+
 ### Selecteurs de groupe
 Le bot utilise des sélecteurs pour déterminer quels utilisateurs doivent recevoir un rôle spécifique. Les sélecteurs doivent être au format suivant : 
 ```

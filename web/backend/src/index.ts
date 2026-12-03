@@ -10,6 +10,7 @@ import { broadcastsRouter } from "@/routes/broadcasts";
 import { settingsRouter } from "@/routes/settings";
 import { roomsRouter } from "@/routes/rooms";
 import { sessionRouter } from "@/routes/session";
+import { sandboxRouter } from "@/routes/sandbox";
 import path from "node:path"
 
 const app: express.Express = express();
@@ -44,6 +45,7 @@ app.use("/api/:token/broadcasts", broadcastsRouter);
 app.use("/api/:token/settings", settingsRouter);
 app.use("/api/:token/rooms", roomsRouter);
 app.use("/api/:token/session", sessionRouter);
+app.use("/api/:token/sandbox", sandboxRouter);
 
 const PUBLIC_DIR: string = path.resolve(process.cwd(), "public");
 
