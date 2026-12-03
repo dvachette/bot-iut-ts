@@ -1,5 +1,5 @@
 import { EmbedBuilder, type MessageCreateOptions, type SendableChannels } from "discord.js";
-import { client } from "../index";
+import { client } from "../client";
 import { logger } from "../logger";
 
 const MAX_MESSAGE_LENGTH = 2000;

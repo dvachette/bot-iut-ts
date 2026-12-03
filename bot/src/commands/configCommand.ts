@@ -3,6 +3,7 @@ import {
     SlashCommandBuilder,
     ChatInputCommandInteraction,
     type CacheType,
+    MessageFlags,
 } from "discord.js";
 import { randomBytes } from "crypto";
 import { config } from "../config";
@@ -20,11 +21,11 @@ export const data = new SlashCommandBuilder()
 export async function execute(interaction: ChatInputCommandInteraction<CacheType>): Promise<void> {
     const subcommand = interaction.options.getSubcommand(true);
     if (subcommand !== "gui") {
-        await interaction.reply({ content: "Sous-commande inconnue.", ephemeral: true });
+        await interaction.reply({ content: "Sous-commande inconnue.", flags: MessageFlags.Ephemeral });
         return;
     }
 
-    await interaction.deferReply({ ephemeral: true });
+    await interaction.deferReply({ flags: MessageFlags.Ephemeral });
 
     const guildId = interaction.guildId!;
     const token = randomBytes(32).toString("hex");

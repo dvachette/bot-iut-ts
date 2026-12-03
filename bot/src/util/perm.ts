@@ -1,6 +1,7 @@
 import { ChatInputCommandInteraction, GuildMember, PermissionFlagsBits } from "discord.js";
 import * as fs from "fs";
 import { getGuildConfig, getGuildDataPath } from "./guildData";
+import { writeAtomic } from "./files";
 export interface PermissionGroup {
     [command: string]: string[];
 }
@@ -10,7 +11,7 @@ export function getPermissions(guildId: string): PermissionGroup {
 }
 
 export function savePermissions(permissions: PermissionGroup, guildId: string): void {
-    fs.writeFileSync(getGuildDataPath(guildId, "permissions"), JSON.stringify(permissions, null, 4));
+    writeAtomic(getGuildDataPath(guildId, "permissions"), JSON.stringify(permissions, null, 4));
 }
 
 export function canRunCommand(interaction: ChatInputCommandInteraction): boolean {

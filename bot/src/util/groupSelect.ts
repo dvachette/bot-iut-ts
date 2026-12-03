@@ -22,7 +22,7 @@ export async function handleGroupSelect(interaction: StringSelectMenuInteraction
         }
 
         const targetRoleID = getRoleId(selectedGroup, guild.id);
-        if (!guild.roles.cache.has(targetRoleID)) {
+        if (targetRoleID === undefined || !guild.roles.cache.has(targetRoleID)) {
             logger.error(`Role ID ${targetRoleID} for group ${selectedGroup} not found on guild ${guild.id}`);
             await interaction.reply({ content: "Le rôle associé à votre groupe est introuvable sur ce serveur. Contactez un développeur.", flags: MessageFlags.Ephemeral });
             return;

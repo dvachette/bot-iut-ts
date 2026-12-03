@@ -1,6 +1,7 @@
 
 import { logger } from "./logger";
-import { Client, GatewayIntentBits, MessageFlags, type Interaction } from "discord.js";
+import { MessageFlags, type Interaction } from "discord.js";
+import { client } from "./client";
 import { config } from "./config";
 import { commands } from "./commands";
 import { deployCommands, removeGlobalCommands } from "./deploy-commands";
@@ -12,15 +13,6 @@ import { watchAllGuilds } from "./util/changeWatcher";
 import { handleGroupSelect } from "./util/groupSelect";
 import { generateDefaultGuildData } from "./util/guildData";
 import { startInternalServer } from "./internalServer";
-
-const client = new Client({
-    intents: [
-        GatewayIntentBits.Guilds,
-        GatewayIntentBits.DirectMessages,
-        GatewayIntentBits.GuildMembers,
-        GatewayIntentBits.GuildMessages,
-    ]
-});
 
 client.once("ready", async () => {
     await removeGlobalCommands();
@@ -165,4 +157,3 @@ if (cron.validate(config.WATCH_CRON)) {
     logger.error(`Invalid WATCH_CRON expression "${config.WATCH_CRON}", timetable change detection disabled.`);
 }
 
-export { client };

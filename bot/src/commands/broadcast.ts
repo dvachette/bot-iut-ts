@@ -1,8 +1,9 @@
-import { CommandInteractionOptionResolver, SlashCommandBuilder, ChatInputCommandInteraction, InteractionResponse } from "discord.js";
+import { CommandInteractionOptionResolver, SlashCommandBuilder, ChatInputCommandInteraction, InteractionResponse, MessageFlags } from "discord.js";
 import * as fs from "fs";
 import { logger } from "../logger";
 import { send } from "../util/send";
 import { getGuildDataPath } from "../util/guildData";
+import { writeAtomic } from "../util/files";
 
 interface BroadcastGroup {
     [groupName: string]: string[];
@@ -13,7 +14,7 @@ function readGroups(guildId: string): BroadcastGroup {
 }
 
 function writeGroups(groups: BroadcastGroup, guildId: string): void {
-    fs.writeFileSync(getGuildDataPath(guildId, "groups"), JSON.stringify(groups, null, 4));
+    writeAtomic(getGuildDataPath(guildId, "groups"), JSON.stringify(groups, null, 4));
 }
 
 /*
@@ -76,7 +77,7 @@ export async function execute(interaction: ChatInputCommandInteraction) {
     logger.info(`Received broadcast command: action=${action}, group=${group}, message=${message}, channel=${channel ? channel.id : "none"}`);
 
     if (!action) {
-        return interaction.reply({ content: "Veuillez spécifier une action.", ephemeral: true });
+        return interaction.reply({ content: "Veuillez spécifier une action.", flags: MessageFlags.Ephemeral });
     }
 
     let groups: BroadcastGroup;

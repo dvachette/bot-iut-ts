@@ -4,6 +4,7 @@ import {
     AttachmentBuilder,
     type ChatInputCommandInteraction,
     type CacheType,
+    MessageFlags,
 } from 'discord.js';
 import { SelectorSyntaxError, parseSelector } from '../util/roleParser';
 import { UnknownRoleError, applyRoleSelector, type RoleAction } from '../util/roleManager';
@@ -46,7 +47,7 @@ function parseRoleAction(raw: string): RoleAction {
 
 export async function execute(interaction: ChatInputCommandInteraction<CacheType>): Promise<void> {
     if (interaction.guild === null) {
-        await interaction.reply({ content: 'Commande utilisable uniquement sur un serveur.', ephemeral: true });
+        await interaction.reply({ content: 'Commande utilisable uniquement sur un serveur.', flags: MessageFlags.Ephemeral });
         return;
     }
 
@@ -58,7 +59,7 @@ export async function execute(interaction: ChatInputCommandInteraction<CacheType
         parseSelector(selectorInput);
     } catch (error) {
         if (error instanceof SelectorSyntaxError) {
-            await interaction.reply({ content: `Sélecteur invalide : ${error.message}`, ephemeral: true });
+            await interaction.reply({ content: `Sélecteur invalide : ${error.message}`, flags: MessageFlags.Ephemeral });
             return;
         }
         throw error;
