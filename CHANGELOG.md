@@ -17,6 +17,7 @@ Le bot surveille maintenant les emplois du temps et prévient chaque groupe dans
 **Abonnement en message privé : `/abonnement`**
 - `/abonnement activer [groupe] [quotidien] [hebdomadaire] [changements]` : recevez en MP l'emploi du temps du lendemain, celui de la semaine suivante et/ou les alertes de changement. Sans groupe précisé, le bot prend celui de vos rôles.
 - `/abonnement desactiver [groupe]` et `/abonnement statut`.
+- Désabonnement directement depuis les MP, avec les boutons « Ne plus suivre <groupe> » et « Se désabonner de tout » présents sur chaque message. Quitter le serveur désabonne automatiquement.
 
 Un MP de confirmation est envoyé à l'activation : si vos messages privés sont fermés, le bot vous l'indique.
 *Admins : accordez `/abonnement` à `@everyone` dans `/config gui` → Permissions pour l'ouvrir à tous.*

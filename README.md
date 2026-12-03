@@ -87,6 +87,8 @@ Reçoit l'emploi du temps de son groupe en message privé.
 
 - `/abonnement activer [groupe] [quotidien] [hebdomadaire] [changements]` : s'abonne au groupe indiqué ou, à défaut, aux groupes correspondant à ses rôles. Par défaut, on reçoit les trois envois : l'emploi du temps du lendemain (18h, du dimanche au jeudi), celui de la semaine suivante (dimanche 17h50) et les alertes de changement. Un message privé de confirmation est envoyé ; si les messages privés sont fermés, l'abonnement est refusé.
 - `/abonnement desactiver [groupe]` : se désabonne d'un groupe, ou de tous.
+- Depuis les messages privés : chaque MP du bot porte les boutons **« Ne plus suivre <groupe> »** et **« Se désabonner de tout »**. Ils fonctionnent sans passer par le serveur.
+- En quittant le serveur, on est désabonné automatiquement.
 - `/abonnement statut` : affiche son abonnement.
 
 Seuls les envois automatiques partent en message privé : `/send_edt_day` et `/send_edt_week` ne postent que dans les salons. Les alertes de changement nécessitent la détection activée (voir ci-dessous). Pour ouvrir la commande à tous les membres, accordez `/abonnement` au rôle `@everyone` dans l'onglet **Permissions**.
