@@ -42,6 +42,14 @@ client.on("guildCreate", async (guild) => {
 });
 
 async function handleInteraction(interaction: Interaction): Promise<void> {
+    if (interaction.isAutocomplete()) {
+        const command = commands[interaction.commandName as keyof typeof commands];
+        if (command !== undefined && "autocomplete" in command) {
+            await command.autocomplete(interaction);
+        }
+        return;
+    }
+
     if (interaction.isStringSelectMenu() && interaction.customId === "groupSelectMenu") {
         await handleGroupSelect(interaction);
         return;

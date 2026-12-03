@@ -13,6 +13,7 @@ import { LINK_TOKEN, linkStatus } from "@/api";
 import EdtTab from "@/components/EdtTab.vue"
 import PermissionsTab from "@/components/PermissionsTab.vue";
 import BroadcastsTab from "@/components/BroadcastsTab.vue";
+import RoomsTab from "@/components/RoomsTab.vue";
 
 const activeTab = ref<string>("edt");
 
@@ -38,6 +39,7 @@ const blockingMessage = computed<string | null>(() => {
         <Tabs v-else v-model:value="activeTab">
             <TabList>
                 <Tab value="edt">Emplois du temps</Tab>
+                <Tab value="rooms">Salles</Tab>
                 <Tab value="permissions">Permissions</Tab>
                 <Tab value="broadcasts">Broadcasts</Tab>
                 <Tab value="settings">Paramètres</Tab>
@@ -45,6 +47,9 @@ const blockingMessage = computed<string | null>(() => {
             <TabPanels>
                 <TabPanel value="edt">
                     <EdtTab />
+                </TabPanel>
+                <TabPanel value="rooms">
+                    <RoomsTab />
                 </TabPanel>
                 <TabPanel value="permissions">
                     <PermissionsTab />

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { addDays, buildEdtUrl, parseCourseEvents, toParisIsoDate } from "./timetable";
+import { addDays, buildEdtUrl, mondayOf, parisDateTimeToInstant, parseCourseEvents, toParisIsoDate } from "./timetable";
 import { EMBED_LIMITS, packFieldsIntoEmbeds, splitLinesIntoFields } from "./embeds";
 
 const ICS = [
@@ -54,4 +54,15 @@ test("embed fields and embeds stay within Discord limits", () => {
         assert.ok(embed.length <= EMBED_LIMITS.fieldsPerEmbed);
         assert.ok(size + EMBED_LIMITS.title <= EMBED_LIMITS.totalChars);
     }
+});
+
+test("converts Paris wall-clock time to an instant, winter and summer", () => {
+    assert.equal(parisDateTimeToInstant("2026-12-01", "14:30").toISOString(), "2026-12-01T13:30:00.000Z");
+    assert.equal(parisDateTimeToInstant("2026-06-01", "14:30").toISOString(), "2026-06-01T12:30:00.000Z");
+});
+
+test("finds the monday of a week", () => {
+    assert.equal(mondayOf("2026-12-03"), "2026-11-30");
+    assert.equal(mondayOf("2026-12-06"), "2026-11-30");
+    assert.equal(mondayOf("2026-11-30"), "2026-11-30");
 });

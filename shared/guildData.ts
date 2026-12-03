@@ -9,6 +9,7 @@ const paths = {
     groups: "groups.json",
     timetables: "edt.yaml",
     config: "config.json",
+    rooms: "rooms.json",
 } as const;
 
 export type ResourceType = keyof typeof paths;

@@ -8,6 +8,7 @@ import { edtRouter } from "@/routes/edt";
 import { permissionsRouter } from "@/routes/permissions";
 import { broadcastsRouter } from "@/routes/broadcasts";
 import { settingsRouter } from "@/routes/settings";
+import { roomsRouter } from "@/routes/rooms";
 import path from "node:path"
 
 const app: express.Express = express();
@@ -22,6 +23,7 @@ app.use("/api/:token/edt", edtRouter);
 app.use("/api/:token/permissions", permissionsRouter);
 app.use("/api/:token/broadcasts", broadcastsRouter);
 app.use("/api/:token/settings", settingsRouter);
+app.use("/api/:token/rooms", roomsRouter);
 
 const PUBLIC_DIR: string = path.resolve(process.cwd(), "public");
 
