@@ -10,6 +10,10 @@ Toutes les évolutions notables du bot sont listées ici.
 Le bot surveille maintenant les emplois du temps et prévient chaque groupe dans son salon quand un cours est **ajouté**, **annulé**, **déplacé**, ou change de **salle** ou d'**enseignant**. La vérification a lieu toutes les 30 minutes, de 7h à 21h30.
 *Admins : c'est désactivé par défaut. Activez-le dans `/config gui` → Paramètres, où vous pouvez aussi choisir la période surveillée et la mention du rôle du groupe.*
 
+**Commande `/detection`**
+- `/detection lancer` : vérifie tout de suite les emplois du temps de tous les groupes, même si la détection automatique est désactivée, et détaille le résultat groupe par groupe (référence enregistrée, aucun changement, changements postés, calendrier injoignable, ou changements détectés mais non postés faute de salon ou de permission).
+- `/detection statut` : affiche les réglages et la date de dernière vérification de chaque groupe.
+
 **Emploi du temps des salles**
 - `/salle edt <nom> [date] [semaine]` : l'emploi du temps d'une salle, avec autocomplétion du nom.
 - `/salle libres [heure] [date]` : les salles libres maintenant ou à l'heure choisie, et jusqu'à quand.
@@ -44,5 +48,5 @@ Les réponses ne sont visibles que par vous.
   - `SANDBOX_ENABLED` : **instances de test uniquement**.
 - **Bac à sable :** avec `SANDBOX_ENABLED=true`, un onglet « Bac à sable » permet de créer des emplois du temps virtuels (`sandbox://<nom>`), de les modifier à volonté et de lancer la détection immédiatement.
 - **Docker :** les conteneurs tournent sans root, avec des healthchecks. Le workflow de déploiement rend automatiquement le dossier `data/` au user `node` (uid 1000) ; si vous déployez autrement, faites ce `chown` une fois à la main.
-- **Logs :** ils sont dans `data/logs/bot.log`, avec rotation.
+- **Logs :** une ligne par événement au format `date NIVEAU [module] message clé=valeur`, avec le contexte (serveur, groupe, commande, durée) et un résumé à chaque vérification ou envoi. Le bot écrit dans `data/logs/bot.log`, avec rotation. Le site de config journalise chaque requête, token masqué. Aucun contenu de message ni token n'est écrit dans les logs.
 - **CI :** une CI (typecheck, tests, build) tourne maintenant à chaque push.

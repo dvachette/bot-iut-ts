@@ -3,6 +3,9 @@ import { Router } from "express";
 import { timingSafeEqual } from "node:crypto";
 import { config } from "@/config";
 import { registerToken } from "@/tokenStore";
+import { moduleLogger } from "@/logger";
+
+const log = moduleLogger("tokens");
 
 const ONE_HOUR_MS = 60 * 60 * 1000;
 
@@ -28,5 +31,6 @@ internalRouter.post("/tokens", (req, res) => {
     }
 
     registerToken(token, guildId, ONE_HOUR_MS);
+    log.info("Web link registered", { guild: guildId });
     res.sendStatus(201);
 });

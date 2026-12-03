@@ -2,6 +2,9 @@
 import fs from "fs";
 import { createHash } from "node:crypto";
 import { writeAtomic } from "@/services/guildFiles";
+import { moduleLogger } from "@/logger";
+
+const log = moduleLogger("tokens");
 
 interface TokenEntry {
     guildId: string;
@@ -27,7 +30,7 @@ function loadStore(): [string, TokenEntry][] {
         const entries = Object.entries(JSON.parse(fs.readFileSync(STORE_PATH, "utf-8")) as Record<string, TokenEntry>);
         return entries.filter(([, entry]) => entry.expiresAt > Date.now());
     } catch (error) {
-        console.error(`Ignoring unreadable token store ${STORE_PATH}: ${String(error)}`);
+        log.warn("Ignoring unreadable token store", { file: STORE_PATH, error });
         return [];
     }
 }
@@ -42,7 +45,7 @@ function persist(): void {
     try {
         writeAtomic(STORE_PATH, JSON.stringify(Object.fromEntries(store)));
     } catch (error) {
-        console.error(`Failed to persist token store: ${String(error)}`);
+        log.error("Token store not saved", { file: STORE_PATH, error });
     }
 }
 

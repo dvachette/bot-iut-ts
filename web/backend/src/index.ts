@@ -12,6 +12,15 @@ import { roomsRouter } from "@/routes/rooms";
 import { sessionRouter } from "@/routes/session";
 import { sandboxRouter } from "@/routes/sandbox";
 import path from "node:path"
+import { moduleLogger } from "@/logger";
+
+const log = moduleLogger("web");
+const requestLog = moduleLogger("http");
+
+// The access token is a 64-character hex string: never write it to the logs.
+function maskToken(url: string): string {
+    return url.replace(/[0-9a-f]{64}/gi, "***");
+}
 
 const app: express.Express = express();
 app.disable("x-powered-by");
@@ -25,6 +34,22 @@ app.use((_req: express.Request, res: express.Response, next: express.NextFunctio
         "Content-Security-Policy",
         "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
     );
+    next();
+});
+// One line per API request (static files and healthchecks at debug level).
+app.use((req: express.Request, res: express.Response, next: express.NextFunction): void => {
+    const startedAt = Date.now();
+    res.on("finish", () => {
+        const fields = { method: req.method, path: maskToken(req.originalUrl), status: res.statusCode, durationMs: Date.now() - startedAt };
+        const isApi = req.originalUrl.startsWith("/api/") || req.originalUrl.startsWith("/internal/");
+        if (res.statusCode >= 500) {
+            requestLog.warn("Request failed", fields);
+        } else if (isApi) {
+            requestLog.info("Request", fields);
+        } else {
+            requestLog.debug("Request", fields);
+        }
+    });
     next();
 });
 app.use(express.json());
@@ -57,10 +82,12 @@ app.get("/:token", (_req: express.Request, res: express.Response): void => {
 // Unexpected errors (malformed JSON body, unreadable file...) as JSON instead of an HTML page.
 app.use((error: unknown, _req: express.Request, res: express.Response, _next: express.NextFunction): void => {
     const status = typeof error === "object" && error !== null && "status" in error && typeof error.status === "number" ? error.status : 500;
-    console.error(error);
+    if (status === 500) {
+        log.error("Unhandled error", { path: maskToken(_req.originalUrl), error: error instanceof Error ? error : new Error(String(error)) });
+    }
     res.status(status).json({ error: status === 500 ? "Erreur interne du serveur." : String(error) });
 });
 
 app.listen(config.SERVER_PORT, () => {
-    console.log(`Backend listening on port ${config.SERVER_PORT}`);
+    log.info("Web manager listening", { port: config.SERVER_PORT, sandbox: config.SANDBOX_ENABLED });
 });
