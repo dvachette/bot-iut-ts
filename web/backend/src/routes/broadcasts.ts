@@ -1,5 +1,6 @@
 // web/backend/src/routes/broadcasts.ts
 import { Router } from "express";
+import { sendRouteError } from "@/services/routeError";
 import { getGuildDataPath } from "#/guildData";
 import { fetchChannelOptions } from "@/services/discord";
 import { readJsonFile, writeAtomic } from "@/services/guildFiles";
@@ -14,7 +15,7 @@ broadcastsRouter.get("/", async (_req, res) => {
         const broadcasts: BroadcastMap = readJsonFile<BroadcastMap>(getGuildDataPath(guildId, "groups"), {});
         res.json({ broadcasts, channels });
     } catch (error) {
-        res.status(502).json({ error: `Discord API error: ${String(error)}` });
+        sendRouteError(res, error);
     }
 });
 
@@ -30,6 +31,6 @@ broadcastsRouter.put("/", async (req, res) => {
         writeAtomic(getGuildDataPath(guildId, "groups"), JSON.stringify(req.body, null, 4));
         res.sendStatus(204);
     } catch (error) {
-        res.status(502).json({ error: `Discord API error: ${String(error)}` });
+        sendRouteError(res, error);
     }
 });

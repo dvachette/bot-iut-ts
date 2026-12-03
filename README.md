@@ -44,7 +44,7 @@ Envoie l'emploi du temps de la semaine spécifiée dans le channel où la comman
 #### `/config gui`
 `/config gui`
 
-Génère un lien vers l'interface web de configuration du bot. Cette interface permet de configurer les channels pour chaque groupe, ainsi que d'autres paramètres du bot. Le lien généré est unique et ne peut être utilisé qu'une seule fois.
+Génère un lien vers l'interface web de configuration du bot. Cette interface permet de configurer les channels pour chaque groupe, ainsi que d'autres paramètres du bot. Le lien généré est valable 1 heure et ne peut être ouvert que par une seule personne à la fois : le premier navigateur qui l'ouvre le verrouille, jusqu'à ce qu'il soit libéré avec le bouton « Libérer le lien » ou qu'il expire.
 
 #### `/edt_config upload`
 `/edt_config upload <file>`

@@ -1,5 +1,6 @@
 // web/backend/src/routes/edt.ts
 import { Router } from "express";
+import { sendRouteError } from "@/services/routeError";
 import fs from "fs";
 import YAML from "yaml";
 import { getGuildDataPath } from "#/guildData";
@@ -24,7 +25,7 @@ edtRouter.get("/", async (_req, res) => {
         const [channels, roles] = await Promise.all([fetchChannelOptions(guildId), fetchRoleOptions(guildId)]);
         res.json({ groups: readGroups(getGuildDataPath(guildId, "timetables")), channels, roles });
     } catch (error) {
-        res.status(502).json({ error: `Discord API error: ${String(error)}` });
+        sendRouteError(res, error);
     }
 });
 
@@ -45,7 +46,7 @@ edtRouter.put("/", async (req, res) => {
         writeAtomic(getGuildDataPath(guildId, "timetables"), YAML.stringify({ groups }));
         res.sendStatus(204);
     } catch (error) {
-        res.status(502).json({ error: `Discord API error: ${String(error)}` });
+        sendRouteError(res, error);
     }
 });
 const TEST_FETCH_TIMEOUT_MS = 10_000;
