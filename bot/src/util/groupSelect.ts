@@ -4,6 +4,13 @@ import { config } from "../config";
 import { logger } from "../logger";
 import { getGuildConfig } from "./guildData";
 
+// Messages posted before multi-menu support use the bare id; newer ones add ":<index>".
+export const GROUP_SELECT_MENU_ID = "groupSelectMenu";
+
+export function isGroupSelectMenu(customId: string): boolean {
+    return customId === GROUP_SELECT_MENU_ID || customId.startsWith(`${GROUP_SELECT_MENU_ID}:`);
+}
+
 export async function handleGroupSelect(interaction: StringSelectMenuInteraction): Promise<void> {
     try {
         const selectedGroup = interaction.values[0];

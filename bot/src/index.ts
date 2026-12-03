@@ -10,7 +10,7 @@ import { canRunCommand } from "./util/perm";
 import { sendTimetables } from "./util/daily_task";
 import { nextMondayInParis, tomorrowInParis } from "./util/dateSet";
 import { watchAllGuilds } from "./util/changeWatcher";
-import { handleGroupSelect } from "./util/groupSelect";
+import { handleGroupSelect, isGroupSelectMenu } from "./util/groupSelect";
 import { generateDefaultGuildData } from "./util/guildData";
 import { startInternalServer } from "./internalServer";
 
@@ -47,7 +47,7 @@ async function handleInteraction(interaction: Interaction): Promise<void> {
         return;
     }
 
-    if (interaction.isStringSelectMenu() && interaction.customId === "groupSelectMenu") {
+    if (interaction.isStringSelectMenu() && isGroupSelectMenu(interaction.customId)) {
         await handleGroupSelect(interaction);
         return;
     }

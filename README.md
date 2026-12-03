@@ -72,6 +72,8 @@ Permet d'uploader un fichier d'emploi du temps pour un groupe spécifique. Le fi
 
 Envoie un message avec un menu déroulant permettant aux utilisateurs de sélectionner leur groupe. Le bot attribuera automatiquement le rôle correspondant au groupe sélectionné.
 
+Convention de nommage des demi-groupes : un groupe dont le nom finit par `b` n'apparaît pas dans le menu, et un groupe dont le nom finit par `a` y est affiché sans ce suffixe (`g1a` → `g1`). Avec `g1a` et `g1b` configurés, le menu propose donc une seule entrée `g1`, qui attribue le rôle de `g1a`. Au-delà de 25 groupes, les options sont réparties sur plusieurs menus (125 groupes au maximum).
+
 #### `/salle`
 `/salle <subcommand> <...args>`
 
