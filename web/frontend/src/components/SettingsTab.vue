@@ -9,6 +9,7 @@ import InputNumber from "primevue/inputnumber";
 import Fieldset from "primevue/fieldset";
 import { useToast } from "primevue/usetoast";
 import { apiRequest, errorText } from "@/api";
+import { trackUnsavedChanges } from "@/unsaved";
 import {
     DEFAULT_GUILD_SETTINGS,
     WATCH_HORIZON_MAX_DAYS,
@@ -35,6 +36,7 @@ const saving = ref<boolean>(false);
 const loadError = ref<string | null>(null);
 
 const dirty = computed<boolean>(() => JSON.stringify(form.value) !== JSON.stringify(saved.value));
+trackUnsavedChanges(dirty);
 
 // PrimeVue Select uses null for "cleared", the API uses "".
 const adminRoleId = computed<string | null>({

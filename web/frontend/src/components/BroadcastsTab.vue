@@ -9,6 +9,7 @@ import Button from "primevue/button";
 import Message from "primevue/message";
 import { useToast } from "primevue/usetoast";
 import { apiRequest, errorText } from "@/api";
+import { trackUnsavedChanges } from "@/unsaved";
 
 interface ChannelOption {
     id: string;
@@ -40,12 +41,14 @@ const savedSnapshot = ref<string>("[]");
 const loading = ref<boolean>(true);
 const saving = ref<boolean>(false);
 const loadError = ref<string | null>(null);
+const staleCount = ref<number>(0);
 
 function snapshot(list: readonly BroadcastRow[]): string {
     return JSON.stringify(list.map((row) => [row.name, [...row.channels]]));
 }
 
 const dirty = computed<boolean>(() => snapshot(rows.value) !== savedSnapshot.value);
+trackUnsavedChanges(dirty);
 
 function validate(): string | null {
     const names = new Set<string>();
@@ -75,12 +78,15 @@ async function load(): Promise<void> {
         const data: BroadcastsResponse = await apiRequest<BroadcastsResponse>("broadcasts");
         const channelIds: ReadonlySet<string> = new Set(data.channels.map((channel) => channel.id));
         channels.value = data.channels;
-        rows.value = Object.entries(data.broadcasts).map(([name, ids]) => ({
+        const stored: BroadcastRow[] = Object.entries(data.broadcasts).map(([name, ids]) => ({
             id: newRowId(),
             name,
-            channels: ids.filter((id) => channelIds.has(id)),
+            channels: [...ids],
         }));
-        savedSnapshot.value = snapshot(rows.value);
+        rows.value = stored.map((row) => ({ ...row, channels: row.channels.filter((id) => channelIds.has(id)) }));
+        staleCount.value = stored.reduce((total, row) => total + row.channels.filter((id) => !channelIds.has(id)).length, 0);
+        // Saved state is the stored file: deleted channels make the form dirty until saved.
+        savedSnapshot.value = snapshot(stored);
     } catch (error) {
         loadError.value = errorText(error);
     } finally {
@@ -110,6 +116,7 @@ async function save(): Promise<void> {
             row.name = row.name.trim();
         }
         savedSnapshot.value = snapshot(rows.value);
+        staleCount.value = 0;
         toast.add({ severity: "success", summary: "Enregistré", life: 3000 });
     } catch (error) {
         toast.add({
@@ -129,6 +136,10 @@ onMounted(load);
 <template>
     <Message v-if="loadError !== null" severity="error">{{ loadError }}</Message>
     <div v-else class="broadcasts">
+        <Message v-if="staleCount > 0" severity="warn" :closable="false">
+            {{ staleCount }} référence(s) à des salons supprimés de Discord ont été retirées du formulaire.
+            Enregistrez pour mettre la configuration à jour.
+        </Message>
         <DataTable :value="rows" dataKey="id" size="small" :loading="loading">
             <template #empty>Aucun groupe de diffusion.</template>
             <Column header="Groupe" style="width: 25%">

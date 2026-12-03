@@ -5,6 +5,7 @@ import {
     ChannelType,
     type RESTGetAPIGuildChannelsResult,
     type RESTGetAPIGuildRolesResult,
+    type RESTGetAPIGuildResult,
 } from "discord-api-types/v10";
 import { config } from "@/config";
 
@@ -40,4 +41,8 @@ export async function fetchChannelOptions(guildId: string): Promise<ChannelOptio
 export async function fetchRoleOptions(guildId: string): Promise<RoleOption[]> {
     const roles = (await rest.get(Routes.guildRoles(guildId))) as RESTGetAPIGuildRolesResult;
     return roles.map((r) => ({ id: r.id, name: r.name }));
+}
+export async function fetchGuildName(guildId: string): Promise<string> {
+    const guild = (await rest.get(Routes.guild(guildId))) as RESTGetAPIGuildResult;
+    return guild.name;
 }

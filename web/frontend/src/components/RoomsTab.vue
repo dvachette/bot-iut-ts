@@ -8,6 +8,7 @@ import Button from "primevue/button";
 import Message from "primevue/message";
 import { useToast } from "primevue/usetoast";
 import { apiRequest, errorText } from "@/api";
+import { trackUnsavedChanges } from "@/unsaved";
 import { toEdtUrlTemplate } from "#/edtConfig";
 import { validateRooms, type RoomMap } from "#/rooms";
 
@@ -36,6 +37,7 @@ function snapshot(list: readonly RoomRow[]): string {
 }
 
 const dirty = computed<boolean>(() => snapshot(rows.value) !== savedSnapshot.value);
+trackUnsavedChanges(dirty);
 
 function toPayload(list: readonly RoomRow[]): RoomMap {
     const payload: RoomMap = {};
