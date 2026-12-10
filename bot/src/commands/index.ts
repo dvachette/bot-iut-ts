@@ -8,6 +8,9 @@ import * as role from "./role";
 import * as select_group from "./groupButton";
 import * as edt_config from "./edtConfig"
 import * as config from "./configCommand"
+import * as salle from "./salle"
+import * as detection from "./detection"
+import * as abonnement from "./abonnement"
 
 export const commands = {
   ping,
@@ -19,6 +22,9 @@ export const commands = {
   permission,
   role,
   edt_config,
-  config
+  config,
+  salle,
+  detection,
+  abonnement
 };
 

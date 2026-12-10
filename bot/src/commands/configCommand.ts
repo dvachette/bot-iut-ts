@@ -3,10 +3,13 @@ import {
     SlashCommandBuilder,
     ChatInputCommandInteraction,
     type CacheType,
+    MessageFlags,
 } from "discord.js";
 import { randomBytes } from "crypto";
 import { config } from "../config";
-import { logger } from "../logger";
+import { moduleLogger } from "../logger";
+
+const log = moduleLogger("command");
 
 export const data = new SlashCommandBuilder()
     .setName("config")
@@ -20,11 +23,11 @@ export const data = new SlashCommandBuilder()
 export async function execute(interaction: ChatInputCommandInteraction<CacheType>): Promise<void> {
     const subcommand = interaction.options.getSubcommand(true);
     if (subcommand !== "gui") {
-        await interaction.reply({ content: "Sous-commande inconnue.", ephemeral: true });
+        await interaction.reply({ content: "Sous-commande inconnue.", flags: MessageFlags.Ephemeral });
         return;
     }
 
-    await interaction.deferReply({ ephemeral: true });
+    await interaction.deferReply({ flags: MessageFlags.Ephemeral });
 
     const guildId = interaction.guildId!;
     const token = randomBytes(32).toString("hex");
@@ -40,18 +43,18 @@ export async function execute(interaction: ChatInputCommandInteraction<CacheType
         });
 
         if (!response.ok) {
-            logger.error(`Token registration failed for guild ${guildId}: HTTP ${response.status}`);
+            log.error("Web link registration refused", { guild: guildId, status: response.status });
             await interaction.editReply("❌ Impossible de générer le lien (le service web a refusé la requête).");
             return;
         }
     } catch (error) {
-        logger.error(`Token registration unreachable for guild ${guildId}: ${error}`);
+        log.error("Web service unreachable", { guild: guildId, error });
         await interaction.editReply("❌ Impossible de joindre le service web.");
         return;
     }
 
     const baseUrl = config.WEB_PUBLIC_URL.replace(/\/+$/, "");
-    logger.info(`Config GUI link generated for guild ${guildId} by user ${interaction.user.id}`);
+    log.info("Web link generated", { guild: guildId, user: interaction.user.id });
     await interaction.editReply(
         `🔗 ${baseUrl}/${token}\nValable 1 heure. Une seule personne à la fois peut utiliser ce lien.`,
     );

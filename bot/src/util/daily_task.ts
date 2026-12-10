@@ -1,151 +1,82 @@
 import { EmbedBuilder } from "discord.js";
 import { send, sendEmbed } from "./send";
 import { getEdtGroups } from "./getGroups";
-import { cleanupRangeDir, downloadRangeICS } from "./downloadIcs";
-import type { TimetableRange } from "./dateSet";
-import fs from "fs";
-import * as ical from "node-ical";
-import { logger } from "../logger";
+import { rangeBounds, type TimetableRange } from "./dateSet";
+import { toParisIsoDate } from "./timetable";
+import { fetchCourseEvents } from "../sources";
+import { buildEmbeds, eventToLine, formatDayLabel, splitLinesIntoFields, type EmbedField } from "./embeds";
+import type { CourseEvent } from "#/courseEvent";
+import { moduleLogger } from "../logger";
+import { notifySubscribers } from "./dmNotify";
 
+const log = moduleLogger("timetable");
 
+// isoDate: a day (YYYY-MM-DD, Paris time) of the day or week to send.
+// notifySubscribers: also send it by DM to subscribed members (scheduled posts only, not manual commands).
+export async function sendTimetables(
+    range: TimetableRange,
+    isoDate: string,
+    guildId: string,
+    options: { readonly notifySubscribers?: boolean } = {},
+): Promise<void> {
+    const startedAt = Date.now();
+    let sent = 0;
+    let failed = 0;
 
-export async function sendTimetables(range: TimetableRange, reference: Date, guildId: string): Promise<void> {
-    logger.info(`Sending timetables for guild=${guildId}, range=${range}, reference=${reference.toISOString().slice(0, 10)}`);
-
-    const dir = await downloadRangeICS(range, reference, guildId);
-
-    try {
-        sendAllGroupsOfGuild(dir, range, reference, guildId);
-    } catch (error) {
-        logger.error(`Failed to send timetables for guild ${guildId}: ${error}`);
-    } finally {
-        cleanupRangeDir(dir);
-    }
-
-    logger.info(`Timetables sent for guild=${guildId}, range=${range}, reference=${reference.toISOString().slice(0, 10)}`);
-}
-
-function sendAllGroupsOfGuild(dir: string, range: TimetableRange, reference: Date, guildId: string): void {
+    const { from: startIsoDate, to: endIsoDate } = rangeBounds(range, isoDate);
+    const rangeLabel = range === "day" ? `le ${isoDate}` : `la semaine du ${startIsoDate}`;
     const groups = getEdtGroups(guildId);
 
     for (const group in groups) {
         const groupData = groups[group];
-
         if (!groupData.channel) {
-            logger.warn(`No channel found for group ${group} in guild ${guildId}. Skipping.`);
+            log.warn("Group has no channel, skipped", { guild: guildId, group });
             continue;
         }
 
+        let events: CourseEvent[];
         try {
-            const embeds = buildEmbedsForGroup(dir, group, range, reference);
-
-            if (embeds === null) {
-                send(groupData.channel, `Aucun calendrier trouvé pour le groupe ${group}.`);
-                continue;
-            }
-            if (embeds.length === 0) {
-                send(groupData.channel, `Aucun événement trouvé pour le groupe ${group}.`);
-                continue;
-            }
-
-            for (const embed of embeds) {
-                sendEmbed(groupData.channel, embed);
-            }
+            events = await fetchCourseEvents(groupData.edturl, startIsoDate, endIsoDate);
         } catch (error) {
-            logger.error(`Failed to process timetable for group ${group} (guild ${guildId}): ${error}`);
+            log.warn("Timetable download failed", { guild: guildId, group, range, from: startIsoDate, to: endIsoDate, error });
+            failed += 1;
+            await send(groupData.channel, `Aucun calendrier trouvé pour le groupe ${group}.`);
+            continue;
+        }
+
+        if (events.length === 0) {
+            await send(groupData.channel, `Aucun événement trouvé pour le groupe ${group}.`);
+            continue;
+        }
+
+        const embeds = buildTimetableEmbeds(events, `📅 Emploi du temps pour le groupe ${group} ${rangeLabel}`);
+        for (const embed of embeds) {
+            await sendEmbed(groupData.channel, embed);
+        }
+        sent += 1;
+        if (options.notifySubscribers === true) {
+            await notifySubscribers(guildId, group, range === "day" ? "daily" : "weekly", embeds);
         }
     }
+
+    log.info("Timetables sent", { guild: guildId, range, date: isoDate, groups: Object.keys(groups).length, sent, failed, durationMs: Date.now() - startedAt });
 }
 
-function buildEmbedsForGroup(
-    dir: string,
-    group: string,
-    range: TimetableRange,
-    reference: Date,
-): EmbedBuilder[] | null {
-    const filePath = `${dir}/${group}.ics`;
-
-    if (!fs.existsSync(filePath)) {
-        return null;
-    }
-
-    const calendarFile = fs.readFileSync(filePath, "utf8");
-    const data = ical.parseICS(calendarFile);
-
-    const events = Object.values(data).filter(
-        (entry): entry is ical.VEvent => entry.type === "VEVENT",
-    );
-    events.sort((a, b) => a.start.getTime() - b.start.getTime());
-
-    if (events.length === 0) {
-        return [];
-    }
-
-    const isoDate = reference.toISOString().slice(0, 10);
-    const rangeLabel = range === "day" ? `le ${isoDate}` : `la semaine du ${isoDate}`;
-    const dayFields = groupEventsByDay(events);
-    const fieldChunks = chunk(dayFields, 25);
-
-    return fieldChunks.map((fields, index) => {
-        const suffix = fieldChunks.length > 1 ? ` (${index + 1}/${fieldChunks.length})` : "";
-        return new EmbedBuilder()
-            .setTitle(`📅 Emploi du temps pour le groupe ${group} ${rangeLabel}${suffix}`)
-            .addFields(fields)
-            .setColor(0x2b6cb0);
-    });
+export function buildTimetableEmbeds(events: readonly CourseEvent[], title: string): EmbedBuilder[] {
+    return buildEmbeds(title, groupEventsByDay(events), 0x2b6cb0);
 }
 
-function groupEventsByDay(
-    events: readonly ical.VEvent[],
-): { readonly name: string; readonly value: string }[] {
-    const byDay = new Map<string, ical.VEvent[]>();
-
+function groupEventsByDay(events: readonly CourseEvent[]): EmbedField[] {
+    const byDay = new Map<string, CourseEvent[]>();
     for (const event of events) {
-        const dayKey = event.start.toISOString().slice(0, 10);
+        const dayKey = toParisIsoDate(event.start);
         if (!byDay.has(dayKey)) {
             byDay.set(dayKey, []);
         }
         byDay.get(dayKey)!.push(event);
     }
 
-    return Array.from(byDay.values()).map((dayEvents) => {
-        const dayLabel = formatDayLabel(dayEvents[0].start);
-        return {
-            name: `🗓️ **${dayLabel}**`,
-            value: dayEvents.map(eventToLine).join("\n\n"),
-        };
-    });
-}
-
-function formatDayLabel(date: Date): string {
-    return date.toLocaleDateString("fr-FR", {
-        weekday: "long",
-        day: "numeric",
-        month: "long",
-    });
-}
-
-function eventToLine(event: ical.VEvent): string {
-    const startTs = Math.floor(event.start.getTime() / 1000);
-    const endTs = Math.floor(event.end.getTime() / 1000);
-
-    const descriptionLines = (event.description ?? "")
-        .split("\n")
-        .map((line) => line.trim())
-        .filter(Boolean)
-        .reverse();
-    const description = descriptionLines.length >= 2 ? descriptionLines[1] : "";
-
-    const location = event.location ? event.location : "Lieu inconnu";
-    const summary = event.summary ?? "Sans titre";
-
-    return `**${summary}** : ${description}\n<t:${startTs}:t> - <t:${endTs}:t> en __${location}__`;
-}
-
-function chunk<T>(items: readonly T[], size: number): T[][] {
-    const result: T[][] = [];
-    for (let i = 0; i < items.length; i += size) {
-        result.push(items.slice(i, i + size));
-    }
-    return result;
+    return Array.from(byDay.values()).flatMap((dayEvents) =>
+        splitLinesIntoFields(`🗓️ **${formatDayLabel(dayEvents[0].start)}**`, dayEvents.map(eventToLine)),
+    );
 }

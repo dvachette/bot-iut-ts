@@ -5,7 +5,15 @@ services:
       dockerfile: bot/Dockerfile
     volumes:
       - ./data/:/app/var/
-      - ./.env:/app/.env
+      - ./.env:/app/.env:ro
+    environment:
+      TZ: Europe/Paris
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:${INTERNAL_PORT}/health"]
+      interval: 30s
+      timeout: 5s
+      start_period: 60s
+      retries: 3
     restart: unless-stopped
     networks:
       - internal
@@ -16,9 +24,18 @@ services:
       dockerfile: web/backend/Dockerfile
     volumes:
       - ./data/:/app/var/
-      - ./.env:/app/.env
+      - ./.env:/app/.env:ro
+    environment:
+      TZ: Europe/Paris
+    # Host port: WEB_HOST_PORT, or INTERNAL_PORT for .env files written before it existed.
     ports:
-      - "${INTERNAL_PORT}:3100"
+      - "${WEB_HOST_PORT:-${INTERNAL_PORT}}:${SERVER_PORT:-3100}"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:${SERVER_PORT:-3100}/healthz"]
+      interval: 30s
+      timeout: 5s
+      start_period: 20s
+      retries: 3
     restart: unless-stopped
     networks:
       - internal

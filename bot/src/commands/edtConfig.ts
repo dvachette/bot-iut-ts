@@ -2,17 +2,16 @@ import {
     SlashCommandBuilder,
     ChatInputCommandInteraction,
     type CacheType,
+    MessageFlags,
 } from "discord.js";
 import YAML from "yaml";
-import { logger } from "../logger";
+import { moduleLogger } from "../logger";
+
+const log = moduleLogger("command");
 import { getGuildDataPath } from "../util/guildData";
-import fs from "fs";
 import { validateEdtConfig, type EdtConfig } from "#/edtConfig";
-interface EdtGroupEntry {
-    readonly role: string;
-    readonly channel: string;
-    readonly edturl: string;
-}
+import { writeAtomic } from "../util/files";
+import { config } from "../config";
 
 
 export const data = new SlashCommandBuilder()
@@ -31,7 +30,7 @@ export const data = new SlashCommandBuilder()
 export async function execute(interaction: ChatInputCommandInteraction<CacheType>) {
     const subcommand = interaction.options.getSubcommand(true);
     if (subcommand !== "upload") {
-        await interaction.reply({ content: "Sous-commande inconnue.", ephemeral: true });
+        await interaction.reply({ content: "Sous-commande inconnue.", flags: MessageFlags.Ephemeral });
         return;
     }
 
@@ -53,7 +52,7 @@ export async function execute(interaction: ChatInputCommandInteraction<CacheType
         }
         rawContent = await response.text();
     } catch (error) {
-        logger.error(`Failed to fetch attachment for edt-config upload: ${error}`);
+        log.warn("edt.yaml attachment download failed", { guild: interaction.guildId ?? undefined, error });
         await interaction.editReply("❌ Échec du téléchargement du fichier.");
         return;
     }
@@ -75,6 +74,7 @@ export async function execute(interaction: ChatInputCommandInteraction<CacheType
         parsed,
         new Set(guild.roles.cache.keys()),
         new Set(guild.channels.cache.keys()),
+        { allowSandbox: config.SANDBOX_ENABLED },
     );
     if (validationError !== null) {
         await interaction.editReply(`❌ ${validationError}`);
@@ -85,15 +85,14 @@ export async function execute(interaction: ChatInputCommandInteraction<CacheType
     const destPath = getGuildDataPath(guildId, "timetables");
 
     try {
-        fs.mkdirSync(destPath.substring(0, destPath.lastIndexOf("/")), { recursive: true });
-        fs.writeFileSync(destPath, rawContent, "utf-8");
+        writeAtomic(destPath, rawContent);
     } catch (error) {
-        logger.error(`Failed to write edt.yaml for guild ${guildId}: ${error}`);
+        log.error("edt.yaml write failed", { guild: guildId, error });
         await interaction.editReply("❌ Échec de l'écriture du fichier de configuration.");
         return;
     }
 
     const groupCount = Object.keys((parsed as EdtConfig).groups).length;
-    logger.info(`edt.yaml updated for guild ${guildId} by user ${interaction.user.id} (${groupCount} groups)`);
+    log.info("edt.yaml uploaded", { guild: guildId, user: interaction.user.id, groups: groupCount });
     await interaction.editReply(`✅ Configuration mise à jour (${groupCount} groupe(s)).`);
 }

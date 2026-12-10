@@ -1,46 +1,77 @@
-import { TextChannel, EmbedBuilder } from "discord.js";
-import { client } from "../index";
-import { logger } from "../logger";
+import { EmbedBuilder, type MessageCreateOptions, type SendableChannels } from "discord.js";
+import { client } from "../client";
+import { moduleLogger } from "../logger";
 
-export function send(channelID: string, message: string): void {
+const log = moduleLogger("discord");
+
+const MAX_MESSAGE_LENGTH = 2000;
+
+function resolveSendableChannel(channelID: string): SendableChannels | null {
     const channel = client.channels.cache.get(channelID);
     if (!channel) {
-        logger.error(`Channel with ID ${channelID} not found.`);
-        return;
+        log.warn("Channel not found", { channel: channelID });
+        return null;
     }
-    if (!(channel instanceof TextChannel)) {
-        logger.error(`Error while trying to send a message, channle ${channelID} is not a text channel`)
-        return
+    if (!channel.isSendable()) {
+        log.warn("Channel does not accept messages", { channel: channelID });
+        return null;
     }
-    if (!message || message.length === 0) {
-        logger.error(`Message is empty, not sending to channel ${channelID}.`);
-        return;
-    }
-
-    if (message.length >= 2000) {
-        const chunks = message.match(/[\s\S]{1,2000}/g);
-        if (chunks) {
-            for (const chunk of chunks) {
-                channel.send(chunk);
-            }
-            logger.info(`Message sent to channel ${channelID} in ${chunks.length} parts.`);
-        } else {
-            logger.error(`Failed to split message for channel ${channelID}.`);
-        }
-        return;
-    }
-
-    channel.send(message);
-    logger.info(`Message sent to channel ${channelID}: ${message}`);
+    return channel;
 }
 
-export function sendEmbed(channelID: string, embed: EmbedBuilder): void {
-    const channel = client.channels.cache.get(channelID) as TextChannel;
-    if (!channel) {
-        logger.error(`Channel with ID ${channelID} not found.`);
-        return;
+// Never throws: failures are logged so that one unreachable channel cannot crash the bot.
+export async function send(channelID: string, message: string): Promise<boolean> {
+    if (!message || message.length === 0) {
+        log.warn("Empty message not sent", { channel: channelID });
+        return false;
+    }
+    const channel = resolveSendableChannel(channelID);
+    if (channel === null) {
+        return false;
     }
 
-    channel.send({ embeds: [embed] });
-    logger.info(`Embed sent to channel ${channelID}.`);
+    const chunks = message.match(new RegExp(`[\\s\\S]{1,${MAX_MESSAGE_LENGTH}}`, "g")) ?? [];
+    try {
+        for (const chunk of chunks) {
+            await channel.send(chunk);
+        }
+        log.debug("Message sent", { channel: channelID, parts: chunks.length });
+        return true;
+    } catch (error) {
+        log.error("Message not sent", { channel: channelID, error });
+        return false;
+    }
+}
+
+// Never throws: failures are logged so that one unreachable channel cannot crash the bot.
+export async function sendMessage(channelID: string, options: MessageCreateOptions): Promise<boolean> {
+    const channel = resolveSendableChannel(channelID);
+    if (channel === null) {
+        return false;
+    }
+    try {
+        await channel.send(options);
+        log.debug("Message sent", { channel: channelID });
+        return true;
+    } catch (error) {
+        log.error("Message not sent", { channel: channelID, error });
+        return false;
+    }
+}
+
+export function sendEmbed(channelID: string, embed: EmbedBuilder): Promise<boolean> {
+    return sendMessage(channelID, { embeds: [embed] });
+}
+
+// Direct message to a user. Never throws: a member with closed DMs must not break a run.
+export async function sendDirect(userId: string, options: MessageCreateOptions): Promise<boolean> {
+    try {
+        const user = await client.users.fetch(userId);
+        await user.send(options);
+        log.debug("Direct message sent", { user: userId });
+        return true;
+    } catch (error) {
+        log.warn("Direct message not sent", { user: userId, error });
+        return false;
+    }
 }

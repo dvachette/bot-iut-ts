@@ -1,6 +1,9 @@
 import { ChatInputCommandInteraction, CommandInteraction, SlashCommandBuilder } from "discord.js";
 import { sendTimetables } from "../util/daily_task";
-import { parseIsoDate, nextMonday } from "../util/dateSet";
+import { moduleLogger } from "../logger";
+
+const log = moduleLogger("command");
+import { parseIsoDate, nextMondayInParis } from "../util/dateSet";
 
 export const data = new SlashCommandBuilder()
     .setName("send_edt_week")
@@ -16,7 +19,7 @@ export async function execute(interaction: ChatInputCommandInteraction) {
     await interaction.deferReply();
 
     const dateOption = interaction.options.getString("date");
-    let reference: Date;
+    let reference: string;
 
     const guildId = interaction.guildId;
     if (!guildId) {
@@ -32,7 +35,7 @@ export async function execute(interaction: ChatInputCommandInteraction) {
         }
         reference = parsed;
     } else {
-        reference = nextMonday(new Date());
+        reference = nextMondayInParis();
     }
 
     try {
@@ -40,6 +43,6 @@ export async function execute(interaction: ChatInputCommandInteraction) {
         await interaction.editReply("✅ Terminé.");
     } catch (err) {
         await interaction.editReply("❌ Erreur.");
-        console.error(err);
+        log.error("Timetable command failed", { guild: guildId, error: err });
     }
 }

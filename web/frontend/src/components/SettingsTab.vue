@@ -4,18 +4,19 @@ import { computed, onMounted, ref } from "vue";
 import Select from "primevue/select";
 import Button from "primevue/button";
 import Message from "primevue/message";
+import ToggleSwitch from "primevue/toggleswitch";
+import InputNumber from "primevue/inputnumber";
+import Fieldset from "primevue/fieldset";
 import { useToast } from "primevue/usetoast";
 import { apiRequest, errorText } from "@/api";
-
-interface RoleOption {
-    id: string;
-    name: string;
-}
-
-interface GuildSettings {
-    adminRoleId: string;
-    noClassRoleId: string;
-}
+import type { RoleOption } from "#/apiTypes";
+import { trackUnsavedChanges } from "@/unsaved";
+import {
+    DEFAULT_GUILD_SETTINGS,
+    WATCH_HORIZON_MAX_DAYS,
+    WATCH_HORIZON_MIN_DAYS,
+    type GuildSettings,
+} from "#/guildSettings";
 
 interface SettingsResponse {
     settings: GuildSettings;
@@ -24,29 +25,31 @@ interface SettingsResponse {
 
 const toast = useToast();
 const roles = ref<RoleOption[]>([]);
-const saved = ref<GuildSettings>({ adminRoleId: "", noClassRoleId: "" });
-const adminRoleId = ref<string | null>(null);
-const noClassRoleId = ref<string | null>(null);
+const saved = ref<GuildSettings>({ ...DEFAULT_GUILD_SETTINGS });
+const form = ref<GuildSettings>({ ...DEFAULT_GUILD_SETTINGS });
 const loading = ref<boolean>(true);
+const saving = ref<boolean>(false);
 const loadError = ref<string | null>(null);
 
-const dirty = computed<boolean>(
-    () =>
-        (adminRoleId.value ?? "") !== saved.value.adminRoleId ||
-        (noClassRoleId.value ?? "") !== saved.value.noClassRoleId,
-);
+const dirty = computed<boolean>(() => JSON.stringify(form.value) !== JSON.stringify(saved.value));
+trackUnsavedChanges(dirty);
 
+// PrimeVue Select uses null for "cleared", the API uses "".
+const adminRoleId = computed<string | null>({
+    get: () => form.value.adminRoleId || null,
+    set: (value) => (form.value.adminRoleId = value ?? ""),
+});
+const noClassRoleId = computed<string | null>({
+    get: () => form.value.noClassRoleId || null,
+    set: (value) => (form.value.noClassRoleId = value ?? ""),
+});
 
 async function load(): Promise<void> {
     try {
         const data: SettingsResponse = await apiRequest<SettingsResponse>("settings");
         roles.value = data.roles;
-        saved.value = {
-            adminRoleId: data.settings.adminRoleId,
-            noClassRoleId: data.settings.noClassRoleId,
-        };
-        adminRoleId.value = data.settings.adminRoleId || null;
-        noClassRoleId.value = data.settings.noClassRoleId || null;
+        saved.value = { ...data.settings };
+        form.value = { ...data.settings };
     } catch (error) {
         loadError.value = errorText(error);
     } finally {
@@ -55,10 +58,8 @@ async function load(): Promise<void> {
 }
 
 async function save(): Promise<void> {
-    const payload: GuildSettings = {
-        adminRoleId: adminRoleId.value ?? "",
-        noClassRoleId: noClassRoleId.value ?? "",
-    };
+    const payload: GuildSettings = { ...form.value };
+    saving.value = true;
     try {
         await apiRequest<void>("settings", "PUT", payload);
         saved.value = payload;
@@ -70,6 +71,8 @@ async function save(): Promise<void> {
             detail: errorText(error),
             life: 6000,
         });
+    } finally {
+        saving.value = false;
     }
 }
 
@@ -106,7 +109,41 @@ onMounted(load);
                 showClear
             />
         </div>
-        <Button label="Enregistrer" icon="pi pi-save" :disabled="!dirty" @click="save" />
+
+        <Fieldset legend="Détection des changements d'emploi du temps">
+            <div class="fieldset-content">
+                <div class="toggle">
+                    <ToggleSwitch inputId="watchChanges" v-model="form.watchChanges" />
+                    <label for="watchChanges">Prévenir les groupes quand leur emploi du temps change</label>
+                </div>
+                <small>
+                    Le bot vérifie les emplois du temps toutes les 30 minutes (de 7h à 21h30) et poste
+                    les cours ajoutés, annulés ou modifiés dans le salon du groupe.
+                </small>
+                <div class="field">
+                    <label for="watchHorizon">Période surveillée (jours, à partir d'aujourd'hui)</label>
+                    <InputNumber
+                        inputId="watchHorizon"
+                        v-model="form.watchHorizonDays"
+                        :min="WATCH_HORIZON_MIN_DAYS"
+                        :max="WATCH_HORIZON_MAX_DAYS"
+                        :allowEmpty="false"
+                        showButtons
+                        :disabled="!form.watchChanges"
+                    />
+                </div>
+                <div class="toggle">
+                    <ToggleSwitch
+                        inputId="watchMention"
+                        v-model="form.watchMentionRole"
+                        :disabled="!form.watchChanges"
+                    />
+                    <label for="watchMention">Mentionner le rôle du groupe</label>
+                </div>
+            </div>
+        </Fieldset>
+
+        <Button label="Enregistrer" icon="pi pi-save" :disabled="!dirty" :loading="saving" @click="save" />
     </div>
 </template>
 
@@ -115,12 +152,24 @@ onMounted(load);
     display: flex;
     flex-direction: column;
     gap: 1.25rem;
-    max-width: 28rem;
+    max-width: 36rem;
 }
 
 .field {
     display: flex;
     flex-direction: column;
     gap: 0.4rem;
+}
+
+.fieldset-content {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+}
+
+.toggle {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
 }
 </style>

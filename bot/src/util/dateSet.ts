@@ -1,29 +1,19 @@
+import { addDays, mondayOf, toParisIsoDate } from "./timetable";
+
 export type TimetableRange = "day" | "week";
 
-export function getRangeStart(range: TimetableRange, reference: Date): Date {
+// All dates are calendar dates (YYYY-MM-DD) in Paris time.
+export function rangeBounds(range: TimetableRange, isoDate: string): { from: string; to: string } {
     if (range === "day") {
-        return reference;
+        return { from: isoDate, to: isoDate };
     }
-    const day = reference.getDay(); // 0 = dimanche, 1 = lundi, ..., 6 = samedi
-    const offsetToMonday = day === 0 ? -6 : 1 - day;
-    const start = new Date(reference);
-    start.setDate(reference.getDate() + offsetToMonday);
-    return start;
+    const from = mondayOf(isoDate);
+    return { from, to: addDays(from, 6) };
 }
 
-export function getRangeEnd(range: TimetableRange, reference: Date): Date {
-    if (range === "day") {
-        return reference;
-    }
-    const start = getRangeStart("week", reference);
-    const end = new Date(start);
-    end.setDate(start.getDate() + 6);
-    return end;
-}
-
-
-export function parseIsoDate(value: string): Date | null {
-    const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+// Validates a YYYY-MM-DD string and returns it, or null when it is not a real date.
+export function parseIsoDate(value: string): string | null {
+    const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value.trim());
     if (!match) {
         return null;
     }
@@ -33,13 +23,14 @@ export function parseIsoDate(value: string): Date | null {
         date.getUTCFullYear() === Number(y) &&
         date.getUTCMonth() === Number(m) - 1 &&
         date.getUTCDate() === Number(d);
-    return isValid ? date : null;
+    return isValid ? `${y}-${m}-${d}` : null;
 }
 
-export function nextMonday(from: Date): Date {
-    const day = from.getDay();
-    const offset = ((8 - day) % 7) || 7;
-    const result = new Date(from);
-    result.setDate(from.getDate() + offset);
-    return result;
+export function tomorrowInParis(now: Date = new Date()): string {
+    return addDays(toParisIsoDate(now), 1);
+}
+
+// Monday of next week (on a Sunday: the next day).
+export function nextMondayInParis(now: Date = new Date()): string {
+    return addDays(mondayOf(toParisIsoDate(now)), 7);
 }

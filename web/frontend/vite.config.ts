@@ -13,6 +13,6 @@ export default defineConfig({
     },
     server: {
         fs: { allow: ["../.."] },
-        proxy: { "/api": "http://localhost:8080" },
+        proxy: { "/api": "http://localhost:3100" },
     },
 });

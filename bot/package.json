@@ -1,12 +1,14 @@
 {
   "name": "ds-bot",
   "version": "1.1.0",
-  "description": "A simple discord bot to get server and controler website ip",
+  "description": "Discord bot posting Université Lyon 1 timetables to class channels",
   "main": "index.js",
   "scripts": {
     "dev": "tsx watch src/index.ts",
     "start": "node dist/index.js | tee `date +%Y:%m:%d-%T`.log",
-    "build": "tsup src/index.ts --minify"
+    "build": "tsup src/index.ts --minify",
+    "test": "tsx --test 'src/**/*.test.ts'",
+    "typecheck": "tsc --noEmit"
   },
   "author": "Donatien vachette",
   "license": "Apache-2.0",
@@ -17,13 +19,11 @@
     "express": "^5.2.1",
     "node-cron": "^3.0.3",
     "node-ical": "^0.20.1",
-    "sync-request": "^6.1.0",
     "winston": "^3.17.0",
     "yaml": "^2.7.0"
   },
   "devDependencies": {
     "@types/express": "^5.0.6",
-    "@types/ical": "^0.8.3",
     "@types/node-cron": "^3.0.11",
     "tsup": "^8.3.5",
     "tsx": "^4.19.2",

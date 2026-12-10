@@ -1,11 +1,10 @@
 // web/backend/src/routes/settings.ts
 import { Router } from "express";
-import { getGuildDataPath } from "#/guildData";
+import { sendRouteError } from "@/services/routeError";
+import { DEFAULT_GUILD_SETTINGS, getGuildDataPath } from "#/guildData";
 import { fetchRoleOptions } from "@/services/discord";
 import { readJsonFile, writeAtomic } from "@/services/guildFiles";
 import { validateSettings, type GuildSettings } from "@/validation";
-
-const DEFAULT_SETTINGS: GuildSettings = { adminRoleId: "", noClassRoleId: "" };
 
 export const settingsRouter: Router = Router();
 
@@ -13,10 +12,11 @@ settingsRouter.get("/", async (_req, res) => {
     const guildId = res.locals.guildId as string;
     try {
         const roles = await fetchRoleOptions(guildId);
-        const settings: GuildSettings = readJsonFile<GuildSettings>(getGuildDataPath(guildId, "config"), DEFAULT_SETTINGS);
+        const stored = readJsonFile<Partial<GuildSettings>>(getGuildDataPath(guildId, "config"), {});
+        const settings: GuildSettings = { ...DEFAULT_GUILD_SETTINGS, ...stored };
         res.json({ settings, roles });
     } catch (error) {
-        res.status(502).json({ error: `Discord API error: ${String(error)}` });
+        sendRouteError(res, error);
     }
 });
 
@@ -30,10 +30,10 @@ settingsRouter.put("/", async (req, res) => {
             return;
         }
         const filePath: string = getGuildDataPath(guildId, "config");
-        const current: Record<string, unknown> = readJsonFile<Record<string, unknown>>(filePath, DEFAULT_SETTINGS as unknown as Record<string, unknown>);
-        writeAtomic(filePath, JSON.stringify({ ...current, ...(req.body as Partial<GuildSettings>) }, null, 4));
+        const current = readJsonFile<Partial<GuildSettings>>(filePath, {});
+        writeAtomic(filePath, JSON.stringify({ ...DEFAULT_GUILD_SETTINGS, ...current, ...(req.body as Partial<GuildSettings>) }, null, 4));
         res.sendStatus(204);
     } catch (error) {
-        res.status(502).json({ error: `Discord API error: ${String(error)}` });
+        sendRouteError(res, error);
     }
 });

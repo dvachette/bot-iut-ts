@@ -2,6 +2,7 @@
 import { createApp } from "vue";
 import PrimeVue from "primevue/config";
 import ToastService from "primevue/toastservice";
+import Tooltip from "primevue/tooltip";
 import Aura from "@primeuix/themes/aura";
 import "primeicons/primeicons.css";
 import "@/style.css";
@@ -15,4 +16,5 @@ createApp(App)
         },
     })
     .use(ToastService)
+    .directive("tooltip", Tooltip)
     .mount("#app");
