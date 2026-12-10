@@ -178,6 +178,8 @@ Pour lancer le bot et l'interface web en local, il est nécessaire d'avoir [Node
 docker-compose up
 ```
 
+Avant de pousser, lancez la CI en local : `scripts/ci-local.sh` rejoue la pipeline GitHub (`npm ci`, typecheck, tests, build des trois projets) sur le dernier commit, sous Node 24 en conteneur et avec un cache npm vide. Les modifications non committées ne sont pas prises en compte.
+
 Les pulls request doivent faites sur des branches `feat/<nom_de_la_fonctionnalité>` et les issues doivent etre créées sur le dépôt GitHub du projet.
 
 ## License
