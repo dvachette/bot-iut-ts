@@ -28,9 +28,11 @@ jobs:
           username: ${{ secrets.VPS_USER }}
           key: ${{ secrets.SSH_PRIVATE_KEY }}
           script: |
+            # Stop at the first failing command: a failed "git pull" must not end in a green deploy of the old code.
+            set -e
             cd ${{ steps.target.outputs.path }}
             git checkout ${{ steps.target.outputs.branch }}
-            git pull
+            git pull --ff-only
             docker compose build
             # Containers run as "node" (uid 1000): hand over data files created by older root containers.
             docker compose run --rm --no-deps --user root --entrypoint chown bot -R node:node /app/var
